@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="360" viewBox="0 0 1080 360"
+     role="img" aria-labelledby="title desc">
+  <title id="title">白龙娘 · ChatGPT 龙娘桌宠</title>
+  <desc id="desc">紫灰色桌面左侧是白龙娘的名字，底部为任务栏，右侧留给坐姿和开花动画。</desc>
+  <g id="desktop">
+    <path fill="#373546" d="M0 36A36 36 0 0 1 36 0H1044A36 36 0 0 1 1080 36V320H0Z"/>
+    <path fill="#272437" d="M0 320H1080V324A36 36 0 0 1 1044 360H36A36 36 0 0 1 0 324Z"/>
+    <rect y="320" width="1080" height="1" fill="#58546c"/>
+  </g>
+  <g id="wordmark" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif">
+    <text x="110 224 338" y="172" font-size="106" font-weight="700" fill="#fff9ff">白龙娘</text>
+    <text x="119" y="244" font-size="37" fill="#d8c7ed">ChatGPT 龙娘桌宠</text>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BailongPet/BailongPet.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BailongPet.Check/Check.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,46 @@
+[
+  {
+    "width": 1024, "height": 1536, "splitX": 1024, "splitY": 1536,
+    "files": ["master.png"]
+  },
+  {
+    "width": 1024, "height": 1536, "splitX": 512, "splitY": 768,
+    "files": ["greet.png", "leftA.png", "leftB.png", "rightA.png", "rightB.png", "sad.png", "think.png", "watch.png"]
+  },
+  {
+    "width": 1510, "height": 1041, "splitX": 755, "splitY": 1041,
+    "files": ["blink.png"]
+  },
+  {
+    "width": 1402, "height": 1122, "splitX": 701, "splitY": 561,
+    "files": ["lt.png", "rt.png"]
+  },
+  {
+    "width": 1065, "height": 1477, "splitX": 1065, "splitY": 1477,
+    "files": ["seated.png", "seatedWave.png", "seatedWaveOut.png"]
+  },
+  {
+    "width": 1122, "height": 1402, "splitX": 561, "splitY": 701,
+    "files": ["airborne.png", "hop.png", "masterFriends.png", "masterRest.png", "masterTouch.png", "seatedFriends.png", "seatedPlay.png", "seatedRest.png", "seatedTouch.png"]
+  },
+  {
+    "width": 1122, "height": 1402, "splitX": 580, "splitY": 701,
+    "files": ["masterPlay.png"]
+  },
+  {
+    "width": 1254, "height": 1254, "splitX": 1254, "splitY": 1254,
+    "files": ["climbDetails.png", "cornerLeft.png", "cornerRight.png"]
+  },
+  {
+    "width": 1254, "height": 1254, "splitX": 627, "splitY": 627,
+    "files": ["cornerLeftActs.png", "cornerRightActs.png", "cornerRightFall.png", "cornerRightFriends.png", "cornerRightPlay.png", "cornerRightRest.png", "cornerRightTouch.png", "ropeSlide.png"]
+  },
+  {
+    "width": 1254, "height": 1254, "splitX": 627, "splitY": 624,
+    "files": ["trailWalk.png"]
+  },
+  {
+    "width": 1086, "height": 1448, "splitX": 1086, "splitY": 1448,
+    "files": ["climbCore.png", "climbFlinch.png"]
+  }
+]

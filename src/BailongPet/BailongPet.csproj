@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <RootDir>$(MSBuildThisFileDirectory)..\..\</RootDir>
+    <ArtDir>$(RootDir)assets\</ArtDir>
+    <NativeDir>$(RootDir)native\bailong_pixels\</NativeDir>
+    <PixelsDir>$(NativeDir)target\release\</PixelsDir>
+    <ApplicationIcon>$(ArtDir)Bailong.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>1.5.0</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <Product>白龙娘</Product>
+    <AssemblyTitle>白龙娘</AssemblyTitle>
+    <Description>白龙娘桌宠</Description>
+    <Company>Koala-No</Company>
+    <Authors>Koala-No</Authors>
+    <Copyright>Copyright (c) 2026 Koala-No</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Check" />
+    <NativeSource Include="$(NativeDir)src\**\*.rs" />
+    <SpriteSource Include="$(ArtDir)character\*.png" />
+    <EmbeddedResource Include="@(SpriteSource->'obj\sprites\%(Filename).sprite')" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(ArtDir)Clips.json" LogicalName="Clips.json" />
+    <EmbeddedResource Include="$(ArtDir)Bailong.ico" LogicalName="Pet.ico" />
+    <Content Include="$(PixelsDir)bailong_pixels.dll;$(RootDir)licenses\*.txt;$(RootDir)LICENSE;$(RootDir)THIRD-PARTY-NOTICES.md"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <Target Name="PackSprites" BeforeTargets="PrepareForBuild"
+          Inputs="$(NativeDir)Cargo.toml;$(NativeDir)Cargo.lock;@(NativeSource);@(SpriteSource)"
+          Outputs="obj\sprites.stamp;$(PixelsDir)bailong_pixels.dll;@(SpriteSource->'obj\sprites\%(Filename).sprite')">
+    <Exec Command="cargo build --manifest-path &quot;$(NativeDir)Cargo.toml&quot; --target-dir &quot;$(NativeDir)target&quot; --locked --release --features packer" />
+    <Exec Command="&quot;$(PixelsDir)pack.exe&quot; &quot;$(ArtDir)character&quot; obj\sprites" />
+    <Touch Files="obj\sprites.stamp" AlwaysCreate="true" />
+  </Target>
+</Project>
