@@ -3,10 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/latest"><strong>下载 Windows x64 版</strong></a> ·
-  <a href="assets/readme/trailer.mp4"><strong>48 秒宣传片</strong></a><br>
+  <a href="https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/latest/download/BailongPet-Setup-win-x64.exe"><strong>下载 EXE 安装包</strong></a> ·
+  <a href="https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe">.NET 10 桌面运行时</a><br>
+  <a href="assets/readme/trailer.mp4"><strong>宣传片</strong></a> ·
   <a href="assets/readme/lap.mp4">完整绕屏</a> ·
-  <a href="assets/readme/flight.mp4">气球与飞艇</a> ·
+  <a href="assets/readme/flight.mp4">气球飞艇</a> ·
   <a href="docs/character-prompts.md">换角提示词</a>
 </p>
 
@@ -18,11 +19,15 @@
 
 ## 接她到桌面
 
-1. 在 [Releases](https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases) 下载 `BailongPet-版本号-win-x64.zip`。运行环境为 Windows 11 x64 和 [.NET 10 桌面运行时 x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)。
-2. 完整解压，双击 **安装.cmd**。安装完成后她会自己出来，桌面和开始菜单也会多一个「白龙娘」快捷方式。
+适用于 **Windows 11 x64**。
+
+1. 下载并双击 [白龙娘安装程序（EXE）](https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/latest/download/BailongPet-Setup-win-x64.exe)。
+2. 如果提示缺少运行时，安装微软的 [.NET 10 桌面运行时 x64](https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe)，回到安装窗口点「重试」。也可以在[微软下载页](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)选择 **.NET Desktop Runtime → Windows → x64**。
 3. 拖住她放到任务栏上沿，松手。想让她站起来，往上拖一点就行。
 
-平时她待在系统托盘里。点一下托盘图标可以隐藏或叫回她，右键角色或托盘图标能打开菜单。只有设置窗口会出现在任务栏上。
+安装完成后她会自动出现，桌面和开始菜单里都会多一个「白龙娘」快捷方式。点一下托盘图标可以隐藏或叫回她，右键角色或托盘图标能打开菜单。只有设置窗口会出现在任务栏上。
+
+[发布页](https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/latest)也提供 ZIP 和 SHA-256 校验文件。使用 ZIP 安装时，完整解压后双击 **安装.cmd**。两种安装方式都保留已有设置。
 
 ## 和她玩一会儿
 

@@ -49,21 +49,31 @@ dotnet run --project ./tests/BailongPet.Check/Check.csproj -c Release -- --ballo
 
 ## 打包与校验
 
-在 [BailongPet.csproj](../src/BailongPet/BailongPet.csproj) 更新 `Version`。打包脚本从发布后的 EXE 读取版本。以 1.5.0 为例，执行以下命令生成安装包并核对摘要。
+打包需要 [NSIS 3](https://nsis.sourceforge.io/Download)。可将 `makensis.exe` 加入 `PATH`，或将 `NSIS_HOME` 指向安装目录。脚本也会查找 NSIS 默认安装目录和本地 Tauri 缓存。
+
+在 [BailongPet.csproj](../src/BailongPet/BailongPet.csproj) 更新 `Version`。打包脚本从发布后的程序读取版本，生成供用户直接运行的 EXE 和供桌宠更新的 ZIP。以 1.5.0 为例，执行以下命令生成两种安装包并核对摘要。
 
 ```powershell
 pwsh -File ./scripts/Build.ps1 -Package
-$zip = './artifacts/release/BailongPet-1.5.0-win-x64.zip'
-$expected = (Get-Content -LiteralPath "$zip.sha256" -Raw).Split(' ')[0]
-if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
-    throw '安装包的 SHA-256 与摘要文件不一致。'
+foreach ($name in 'BailongPet-Setup-win-x64.exe', 'BailongPet-1.5.0-win-x64.zip') {
+    $file = Join-Path './artifacts/release' $name
+    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    if ((Get-Content -LiteralPath "$file.sha256" -Raw).Trim() -ne "$hash  $name") {
+        throw "安装包校验失败 $name"
+    }
 }
 ```
 
-若只改了安装脚本，已有的程序发布目录可以复用，直接运行 `pwsh -File ./scripts/Package.ps1`。安装时完整解压 ZIP，双击 `安装.cmd`。安装器会检查 .NET Desktop Runtime 10 x64 和 `app/SHA256SUMS`，升级时保留位置、偏好和开机启动方式。
+已有程序发布目录时，可直接运行 `pwsh -File ./scripts/Package.ps1`。已有 ZIP 和对应摘要时，可用以下命令单独制作 EXE。脚本核对 ZIP 的 SHA-256，使用其中的 `app/` 目录、当前的 [Install.ps1](../scripts/Install.ps1) 和 [Setup.nsi](../scripts/Setup.nsi) 生成安装器。
+
+```powershell
+pwsh -File ./scripts/Build-Installer.ps1 -Archive ./artifacts/release/BailongPet-1.5.0-win-x64.zip
+```
+
+安装器按当前用户安装，检查 [.NET 10 桌面运行时 x64](https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe) 和 `app/SHA256SUMS`，升级时保留位置、偏好和开机启动方式。缺少运行时时，EXE 提供微软官方下载入口，安装运行时后点「重试」即可继续。
 
 ## GitHub 发布与更新
 
 1. 用 Git 命令行将源码推送到 [Koala-No/ChatGPT-Dragon-Pet](https://github.com/Koala-No/ChatGPT-Dragon-Pet)。原尺寸立绘有 27,909,075 字节，建议随源码一起提交。保留 `native/bailong_pixels/` 下的 `Cargo.lock` 和 `src/bin/pack.rs`，构建缓存与安装包留在本地。
-2. 在对应提交上创建与程序版本一致的标签，例如 `v1.5.0`。在 [Releases](https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases) 为该标签创建正式发行版，写明本次变化，附上 ZIP 和同名的 `.zip.sha256` 文件。
+2. 在对应提交上创建与程序版本一致的标签，例如 `v1.5.0`。在 [Releases](https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases) 为该标签创建正式发行版，附上 EXE、ZIP 和各自的 `.sha256` 文件。README 使用固定文件名 `BailongPet-Setup-win-x64.exe` 指向最新安装器。
 3. 将正式版标记为最新版本。桌宠固定从 [Koala-No/ChatGPT-Dragon-Pet](https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/latest) 检查更新，发现更高版本时发出通知。点击通知打开「设置 → 更新」。附件沿用脚本生成的文件名，例如 `BailongPet-1.5.0-win-x64.zip`。桌宠用 GitHub 提供的 SHA-256 摘要校验下载内容，解压后再核对文件清单。

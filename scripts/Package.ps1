@@ -57,3 +57,4 @@ try {
     if (Test-Path -LiteralPath $temp -PathType Leaf) { Remove-Item -LiteralPath $temp }
 }
 Get-Item -LiteralPath $target, "$target.sha256"
+& (Join-Path $PSScriptRoot 'Build-Installer.ps1') -Archive $target

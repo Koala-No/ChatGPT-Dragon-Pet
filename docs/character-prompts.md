@@ -159,4 +159,4 @@ dotnet run --project ./tests/BailongPet.Check/Check.csproj -c Release -- --inter
 
 打开输出目录的 `动作差分.png` 和 `坐下开花.png`，看角色缩小后是否清楚、坐面是否对齐。检查上下爬时改用 `--climb`，检查气球、飞艇和落地时用 `--journey`。若发生切边或跳动，先对照[贴图规格](character-assets.md)调整每一格的透明留白、比例和锚点。
 
-最后运行 `pwsh -File ./scripts/Build.ps1 -Package`，解压 `artifacts/release/` 中的安装包，双击 `安装.cmd`。自用换角版保留原应用标识，安装后会替换本机的白龙娘，并沿用原设置。官方更新会带回白龙娘的原版贴图，想保留自定义角色时可在「设置 → 更新」中关闭自动检查。
+按[打包指南](development.md#打包与校验)准备 NSIS 3，运行 `pwsh -File ./scripts/Build.ps1 -Package`，双击 `artifacts/release/BailongPet-Setup-win-x64.exe`。自用换角版保留原应用标识，安装后会替换本机的白龙娘，并沿用原设置。官方更新会带回白龙娘的原版贴图，想保留自定义角色时可在「设置 → 更新」中关闭自动检查。

@@ -30,7 +30,8 @@ if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
 }
 if (-not [Environment]::Is64BitOperatingSystem) { throw '白龙娘桌宠需要 64 位 Windows。' }
 if (-not (Test-BailongDesktopRuntime)) {
-    throw '请先安装 .NET Desktop Runtime 10 (x64)，再运行安装程序。https://dotnet.microsoft.com/download/dotnet/10.0'
+    [Console]::Error.WriteLine('请先安装 .NET 10 桌面运行时 x64，再运行安装程序。https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe')
+    exit 10
 }
 
 $files = @('BailongPet.exe', 'bailong_pixels.dll', 'libwebp-LICENSE.txt', 'LICENSE',
