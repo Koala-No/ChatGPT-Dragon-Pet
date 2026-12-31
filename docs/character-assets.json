@@ -29,11 +29,27 @@
   },
   {
     "width": 1254, "height": 1254, "splitX": 1254, "splitY": 1254,
-    "files": ["climbDetails.png", "cornerLeft.png", "cornerRight.png"]
+    "files": ["climbDetails.png", "cornerRight.png", "perchLeft.png", "perchRight.png"]
   },
   {
     "width": 1254, "height": 1254, "splitX": 627, "splitY": 627,
-    "files": ["cornerLeftActs.png", "cornerRightActs.png", "cornerRightFall.png", "cornerRightFriends.png", "cornerRightPlay.png", "cornerRightRest.png", "cornerRightTouch.png", "ropeSlide.png"]
+    "files": ["cornerRightFall.png", "perchLeftActs.png", "perchRightActs.png", "ropeSlide.png"]
+  },
+  {
+    "width": 1152, "height": 1224, "splitX": 576, "splitY": 612,
+    "files": ["perchTouch.png"]
+  },
+  {
+    "width": 1204, "height": 1244, "splitX": 602, "splitY": 622,
+    "files": ["perchPlay.png"]
+  },
+  {
+    "width": 1156, "height": 1240, "splitX": 578, "splitY": 620,
+    "files": ["perchRest.png"]
+  },
+  {
+    "width": 1156, "height": 1236, "splitX": 578, "splitY": 618,
+    "files": ["perchFriends.png"]
   },
   {
     "width": 1254, "height": 1254, "splitX": 627, "splitY": 624,

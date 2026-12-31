@@ -9,8 +9,9 @@ namespace BailongPet;
 
 internal sealed class ReleasePackage
 {
-    private const int MaxDownload = 128 * 1024 * 1024;
-    private const int MaxExpanded = 192 * 1024 * 1024;
+    // Eight character variants and the print-size portrait already exceed 128 MiB.
+    // Both the streamed download and all expanded entries stay bounded.
+    private const int MaxPackageBytes = 192 * 1024 * 1024;
     private const string Manifest = "app/SHA256SUMS";
     private static readonly string[] Layout =
     [
@@ -49,7 +50,7 @@ internal sealed class ReleasePackage
             if (asset.TryGetProperty("size", out var bytes))
             {
                 if (bytes.ValueKind != JsonValueKind.Number || !bytes.TryGetInt64(out long length) ||
-                    length is <= 0 or > MaxDownload) return null;
+                    length is <= 0 or > MaxPackageBytes) return null;
                 size = length;
             }
             package = new(tag, name, digest[7..], size);
@@ -67,7 +68,7 @@ internal sealed class ReleasePackage
         using (var response = await OpenAsync(client, cancel))
         {
             var length = response.Content.Headers.ContentLength;
-            if (length is <= 0 or > MaxDownload || size.HasValue && length.HasValue && size != length)
+            if (length is <= 0 or > MaxPackageBytes || size.HasValue && length.HasValue && size != length)
                 throw new InvalidDataException("Package length mismatch.");
             using var network = await response.Content.ReadAsStreamAsync(cancel);
             var actual = await CopyAsync(network, zip, buffer, size ?? length, progress, cancel);
@@ -80,7 +81,7 @@ internal sealed class ReleasePackage
         zip.Position = 0;
         using var archive = new ZipArchive(zip, ZipArchiveMode.Read);
         var missing = new HashSet<string>(Layout, StringComparer.Ordinal);
-        long remaining = MaxExpanded;
+        long remaining = MaxPackageBytes;
         foreach (var entry in archive.Entries)
         {
             if (!missing.Remove(entry.FullName) || entry.Length <= 0 || entry.Length > remaining ||
@@ -157,7 +158,7 @@ internal sealed class ReleasePackage
         while ((count = await source.ReadAsync(buffer, cancel)) != 0)
         {
             total += count;
-            if (total > (length ?? MaxDownload)) throw new InvalidDataException("Oversized package or entry.");
+            if (total > (length ?? MaxPackageBytes)) throw new InvalidDataException("Oversized package or entry.");
             hash.AppendData(buffer, 0, count);
             await target.WriteAsync(buffer.AsMemory(0, count), cancel);
             if (progress != null && total >= next)

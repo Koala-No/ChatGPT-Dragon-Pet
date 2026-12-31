@@ -23,6 +23,36 @@ function Test-BailongDesktopRuntime {
     return $LASTEXITCODE -eq 0 -and [bool]($runtimes -match '^Microsoft\.WindowsDesktop\.App 10\.0\.\d+\s')
 }
 
+function Install-BailongStickerLinks($Shell, [string] $Exe, [string] $Data, [string] $Programs, [string] $Desktop) {
+    $stickers = [ordered]@{ Xiaoyun = '小云'; Xiaoxing = '小星' }
+    foreach ($parent in $Programs, $Desktop) {
+        $folder = Join-Path $parent '桌面伙伴'
+        if ($parent -eq $Programs) { [void][IO.Directory]::CreateDirectory($folder) }
+        if (![IO.Directory]::Exists($folder) -or
+            ([IO.File]::GetAttributes($folder) -band [IO.FileAttributes]::ReparsePoint)) { continue }
+        foreach ($id in $stickers.Keys) {
+            $title = "$($stickers[$id]) · 桌面贴纸"
+            $path = Join-Path $folder "$title.lnk"
+            $exists = [IO.File]::Exists($path)
+            # 开始菜单提供新入口，桌面只接管旧版安装的同一角色。
+            if (!$exists -and $parent -eq $Desktop) { continue }
+            if ([IO.Directory]::Exists($path) -or
+                ($exists -and ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint))) { continue }
+            $link = $Shell.CreateShortcut($path)
+            if ($exists) {
+                $legacy = Join-Path $Data "Themes\$id\Sticker.exe"
+                if ($link.TargetPath -ne $legacy -or $link.Arguments) { continue }
+            }
+            $link.TargetPath = $Exe
+            $link.Arguments = '--sticker ' + $id.ToLowerInvariant()
+            $link.Description = $title
+            $link.WorkingDirectory = [IO.Path]::GetDirectoryName($Exe)
+            $link.IconLocation = "$Exe,0"
+            $link.Save()
+        }
+    }
+}
+
 $app = Join-Path $PSScriptRoot 'app'
 $manifest = Join-Path $app 'SHA256SUMS'
 if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
@@ -65,12 +95,19 @@ if ($upgrade) {
 }
 
 $shell = New-Object -ComObject WScript.Shell
-$links = foreach ($folder in 'DesktopDirectory', 'Programs') {
-    $path = Join-Path ([Environment]::GetFolderPath($folder)) '白龙娘.lnk'
+$entries = @(
+    @{ Folder='DesktopDirectory'; Title='白龙娘'; Arguments='' }
+    @{ Folder='Programs'; Title='白龙娘'; Arguments='' }
+    @{ Folder='Programs'; Title='切换角色与同步皮肤'; Arguments='--skins' }
+)
+$links = foreach ($entry in $entries) {
+    $path = Join-Path ([Environment]::GetFolderPath($entry.Folder)) ($entry.Title + '.lnk')
     $link = $shell.CreateShortcut($path)
     if ((Test-Path -LiteralPath $path) -and $link.TargetPath -ne $exe) {
         throw "同名快捷方式指向其他应用：$path"
     }
+    $link.Arguments = $entry.Arguments
+    $link.Description = $entry.Title
     $link
 }
 
@@ -99,12 +136,11 @@ foreach ($name in $files) {
 
 foreach ($link in $links) {
     $link.TargetPath = $exe
-    $link.Arguments = ''
     $link.WorkingDirectory = $homeDir
     $link.IconLocation = "$exe,0"
-    $link.Description = '白龙娘桌宠'
     $link.Save()
 }
+Install-BailongStickerLinks $shell $exe $data ([Environment]::GetFolderPath('Programs')) ([Environment]::GetFolderPath('DesktopDirectory'))
 
 $entry = @{
     DisplayName = '白龙娘桌宠'

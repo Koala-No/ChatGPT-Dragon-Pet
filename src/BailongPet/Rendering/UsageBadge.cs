@@ -9,42 +9,26 @@ internal sealed class UsageBadge : PassThroughSurface
     private Face? rendered;
     private Size painted;
 
-    internal void UpdateFor(Form pet, Wall side, bool seated, int depth, string codex, string deepSeek)
+    internal void UpdateFor(Form pet, Point anchor, string codex, string deepSeek,
+        string antigravity)
     {
-        if (!pet.Visible || (codex.Length == 0 && deepSeek.Length == 0))
-        {
-            Hide();
-            return;
-        }
-
         var work = Screen.FromRectangle(pet.Bounds).WorkingArea;
-        var face = new Face(codex, deepSeek, pet.DeviceDpi, work.Width, FluentPalette.Current);
+        var face = new Face(codex, deepSeek, antigravity, pet.DeviceDpi, work.Width, FluentPalette.Current);
         bool changed = face != rendered;
         if (changed) Render(face);
 
-        var origin = Place(work, pet.Bounds, side, seated, depth, painted, pet.DeviceDpi);
-        if (TopMost != pet.TopMost) TopMost = pet.TopMost;
+        var origin = Place(work, pet.Bounds, anchor, painted, pet.DeviceDpi);
         var frame = new Rectangle(origin, painted);
         if (Bounds != frame) Bounds = frame;
         if (changed || !Visible) buffer.Present(Handle, origin, painted, Point.Empty);
-        if (!Visible) Show(pet);
+        LayerPosition.ShowOwned(this, pet);
     }
 
-    // Use the artwork's crown, since the seated sprites leave space above the horns.
-    private static Point Place(Rectangle work, Rectangle pet, Wall side, bool seated, int depth, Size badge, int dpi)
+    internal static Point Place(Rectangle work, Rectangle pet, Point anchor, Size badge, int dpi)
     {
         int gap = dpi / 32;
-        int center = pet.Left + pet.Width / 2;
-        int crown = pet.Top + pet.Height * 44 / 416;
-        if (seated && side == Wall.None)
-            crown = pet.Bottom - (int)MathF.Ceiling(1261 * Layer.SeatScale(pet.Width, depth));
-        else if (seated)
-        {
-            int inset = pet.Width * 26 / 100;
-            center = side == Wall.Left ? pet.Left + inset : pet.Right - inset;
-            crown = pet.Bottom - (int)MathF.Ceiling(1245 * Layer.CornerScale(pet.Width));
-        }
-
+        int center = pet.Left + anchor.X;
+        int crown = pet.Top + anchor.Y;
         int x = Math.Clamp(center - badge.Width / 2, work.Left, work.Right - badge.Width);
         int y = crown - gap - badge.Height;
         if (y >= work.Top) return new Point(x, y);
@@ -59,7 +43,7 @@ internal sealed class UsageBadge : PassThroughSurface
         return new Point(x, Math.Clamp(y, work.Top, work.Bottom - badge.Height));
     }
 
-    private readonly record struct Face(string Codex, string DeepSeek, int Dpi, int MaxWidth, FluentPalette Colors);
+    private readonly record struct Face(string Codex, string DeepSeek, string Antigravity, int Dpi, int MaxWidth, FluentPalette Colors);
 
     private void Render(Face face)
     {
@@ -71,7 +55,8 @@ internal sealed class UsageBadge : PassThroughSurface
     {
         float scale = face.Dpi / 96f;
         int Px(int dip) => (int)MathF.Round(dip * scale);
-        int rows = face.Codex.Length > 0 && face.DeepSeek.Length > 0 ? 2 : 1;
+        int rows = (face.Codex.Length > 0 ? 1 : 0) + (face.DeepSeek.Length > 0 ? 1 : 0)
+            + (face.Antigravity.Length > 0 ? 1 : 0);
         int margin = Px(5), line = Px(20), pad = Px(5), inset = Px(24);
         int height = rows * line + 2 * pad;
         // Reserve one strip per DPI and row count. Present just the measured prefix.
@@ -86,7 +71,8 @@ internal sealed class UsageBadge : PassThroughSurface
         format.Trimming = StringTrimming.EllipsisCharacter;
         format.LineAlignment = StringAlignment.Center;
         int Measure(string text) => (int)MathF.Ceiling(g.MeasureString(text, font, PointF.Empty, format).Width);
-        int width = Math.Min(pixels.Width - 2 * margin, inset + Math.Max(Measure(face.Codex), Measure(face.DeepSeek)) + Px(13));
+        int longest = Math.Max(Measure(face.Antigravity), Math.Max(Measure(face.Codex), Measure(face.DeepSeek)));
+        int width = Math.Min(pixels.Width - 2 * margin, inset + longest + Px(13));
 
         var palette = face.Colors;
         var box = new Rectangle(margin, margin, width, height);
@@ -119,6 +105,8 @@ internal sealed class UsageBadge : PassThroughSurface
             Row(face.Codex, palette.Dark ? Color.FromArgb(92, 221, 188) : Color.FromArgb(15, 151, 123));
         if (face.DeepSeek.Length > 0)
             Row(face.DeepSeek, palette.Dark ? Color.FromArgb(133, 176, 255) : Color.FromArgb(61, 112, 224));
+        if (face.Antigravity.Length > 0)
+            Row(face.Antigravity, palette.Dark ? Color.FromArgb(204, 174, 255) : Color.FromArgb(124, 72, 200));
         return new Size(width + 2 * margin, pixels.Height);
     }
 

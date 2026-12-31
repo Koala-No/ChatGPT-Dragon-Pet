@@ -9,6 +9,25 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1')
 Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Management/Microsoft.PowerShell.Management.psd1')
 
+function Remove-BailongStickerLinks($Shell, [string] $Exe, [string] $Programs, [string] $Desktop) {
+    $stickers = [ordered]@{ xiaoyun = '小云'; xiaoxing = '小星' }
+    foreach ($parent in $Programs, $Desktop) {
+        $folder = Join-Path $parent '桌面伙伴'
+        if (![IO.Directory]::Exists($folder) -or
+            ([IO.File]::GetAttributes($folder) -band [IO.FileAttributes]::ReparsePoint)) { continue }
+        foreach ($id in $stickers.Keys) {
+            $title = "$($stickers[$id]) · 桌面贴纸"
+            $path = Join-Path $folder "$title.lnk"
+            if (![IO.File]::Exists($path) -or
+                ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            $link = $Shell.CreateShortcut($path)
+            if ($link.TargetPath -eq $Exe -and $link.Arguments -ceq "--sticker $id" -and $link.Description -ceq $title) {
+                Remove-Item -LiteralPath $path
+            }
+        }
+    }
+}
+
 $homeDir = Join-Path $env:LOCALAPPDATA 'Programs\BailongPet'
 $exe = Join-Path $homeDir 'BailongPet.exe'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\BailongPet'
@@ -35,6 +54,9 @@ $shell = New-Object -ComObject WScript.Shell
 $links = @(
     (Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) '白龙娘.lnk')
     (Join-Path ([Environment]::GetFolderPath('Programs')) '白龙娘.lnk')
+    (Join-Path ([Environment]::GetFolderPath('Programs')) '切换角色与同步皮肤.lnk')
+    (Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) '桌面伙伴/切换角色与同步皮肤.lnk')
+    (Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) '桌面伙伴/桌宠设置.lnk')
     (Join-Path ([Environment]::GetFolderPath('Startup')) 'BailongPet.lnk')
 )
 foreach ($path in $links) {
@@ -42,6 +64,7 @@ foreach ($path in $links) {
         Remove-Item -LiteralPath $path
     }
 }
+Remove-BailongStickerLinks $shell $exe ([Environment]::GetFolderPath('Programs')) ([Environment]::GetFolderPath('DesktopDirectory'))
 if (Test-Path -LiteralPath $run) {
     $startup = (Get-Item -LiteralPath $run).GetValue('BailongPet')
     $target = [regex]::Escape($exe)
@@ -55,7 +78,14 @@ foreach ($name in 'BailongPet.exe', 'bailong_pixels.dll', 'libwebp-LICENSE.txt',
     $path = Join-Path $homeDir $name
     if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path }
 }
-foreach ($path in $settings, "$settings.tmp", (Join-Path $settingsDir '白龙娘-8K.png'), (Join-Path $settingsDir 'release-notices.txt')) {
+$portraits = foreach ($character in 'Lanxi', 'Liuguang', 'Douya') {
+    $png = Join-Path $settingsDir "$character-8K.png"
+    $png
+    "$png.tmp"
+}
+foreach ($path in $portraits + @($settings, "$settings.tmp", (Join-Path $settingsDir '白龙娘-8K.png'),
+        (Join-Path $settingsDir 'theme-sync.json'), (Join-Path $settingsDir 'theme-sync.json.tmp'),
+        (Join-Path $settingsDir 'release-notices.txt'))) {
     if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path }
 }
 Remove-Item -LiteralPath $key

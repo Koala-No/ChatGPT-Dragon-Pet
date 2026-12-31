@@ -26,7 +26,7 @@ internal static class EdgeCheck
         var start = monitor.Place(new Point(area.Right-180,area.Bottom),size,true);
         if (mode == "--balloon-movie")
         {
-            var flight = new Circuit(monitor,start,Wall.Right,false,new Random(3),new Journey(true,true,Landing.Dizzy));
+            var flight = new Circuit(monitor,start,Wall.Right,false,new Random(3),new Journey(Ascent.Balloon,Crossing.Boat,Landing.Dizzy));
             Movie(layer,folder,monitor,flight,start);
             return;
         }
@@ -98,9 +98,10 @@ internal static class EdgeCheck
         using var quit = new EventWaitHandle(false, EventResetMode.AutoReset);
         using var configure = new EventWaitHandle(false, EventResetMode.AutoReset);
         using var tour = new EventWaitHandle(false, EventResetMode.AutoReset);
+        using var skins = new EventWaitHandle(false, EventResetMode.AutoReset);
         var file = Path.Combine(folder,"routes.json");
         new Preferences { Percent=200, Seated=true, AutoUpdate=false, Feet=new Point(area.Right-288,area.Bottom) }.Save(file);
-        using var pet = new Companion(recall,quit,configure,tour,file);
+        using var pet = new Companion(recall,quit,configure,tour,skins,file);
         pet.Show();
         Application.DoEvents();
         Rectangle before = pet.Bounds;
@@ -124,29 +125,93 @@ internal static class EdgeCheck
         Check(pet.Bounds == before && Preferences.Load(file).Seated && !pet.ShowInTaskbar &&
             pet.OwnedForms.OfType<Scenery>().Single(s=>s.Visible).Bottom==area.Bottom,
             "lap restores original corner, releases the rope and keeps the blossoms");
+        pet.StartCircuit(journey:default(Journey));
+        walk=Sample(Leg.Walk);
+        pet.AdvanceCircuit(walk,walk);
+        pet.AdvanceCircuit(walk+700,walk+700);
+        pet.StopActivity();
+        Check(pet.Bounds == before && !pet.OwnedForms.OfType<Scenery>().Any(s=>s.Visible),
+            "cancelled walk clears the temporary flower trail and restores the saved seat");
         pet.StartCircuit(automatic:true,journey:default(Journey));
         pet.AdvanceCircuit(Sample(Leg.Climb),48500);
         Check(pet.Left == area.Left && pet.Bottom < area.Bottom,
             "next automatic lap switches to climbing the other wall");
-        pet.StopCircuit();
+        pet.StopActivity();
         pet.OpenSettings();
         var settings = Application.OpenForms.OfType<SettingsWindow>().Single();
         using var shot = new Bitmap(settings.Width, settings.Height);
         settings.DrawToBitmap(shot,new Rectangle(Point.Empty,shot.Size));
         shot.Save(Path.Combine(folder,"settings.png"));
-        settings.Navigate(SettingsPage.Play);
-        var flowers = settings.Controls["Play"]!.Controls.OfType<CheckBox>().Single(c=>c.Text.Contains("开花"));
+        foreach (var tab in new[] { SettingsPage.Usage, SettingsPage.Play })
+        {
+            settings.Navigate(tab);
+            settings.DrawToBitmap(shot,new Rectangle(Point.Empty,shot.Size));
+            var origin = settings.PointToScreen(Point.Empty) - (Size)settings.Location;
+            using var client = shot.Clone(new Rectangle(origin, settings.ClientSize),PixelFormat.Format24bppRgb);
+            client.Save(Path.Combine(folder,tab.ToString().ToLowerInvariant() + ".png"),ImageFormat.Png);
+        }
+        CheckBox Option(string text) =>
+            settings.Controls["Play"]!.Controls.OfType<CheckBox>().Single(c => c.Text.Contains(text));
+        var auto = Option("自动绕屏");
+        pet.StartCircuit(automatic:true,journey:default(Journey));
+        pet.AdvanceCircuit(Sample(Leg.Ride),50000);
+        auto.AccessibilityObject.DoDefaultAction();
+        Check(!auto.Checked && pet.Bounds == before && !pet.OwnedForms.OfType<Scenery>().Any(s => s.Visible),
+            "disabling automatic travel stops the current automatic trip");
+        auto.AccessibilityObject.DoDefaultAction();
+        pet.StartCircuit(journey:default(Journey));
+        var manual = pet.ActiveCircuit;
+        auto.AccessibilityObject.DoDefaultAction();
+        Check(!auto.Checked && pet.ActiveCircuit == manual, "manual trips stay independent of the automatic switch");
+        pet.AdvanceCircuit(Sample(Leg.Ride),51000);
+        pet.React(Gesture.Cuddle);
+        Check(pet.Bounds == before && !pet.OwnedForms.OfType<Scenery>().Any(s => s.Visible),
+            "a reaction during a ride returns to the saved seat and removes the cable");
+        pet.TakeWalk();
+        pet.StopActivity();
+        Check(Preferences.Load(file).Seated && pet.Bottom == area.Bottom,
+            "stopping a taskbar walk keeps the seat");
+        var flowers = Option("开花");
         flowers.AccessibilityObject.DoDefaultAction();
         Check(!Preferences.Load(file).Flowers && !flowers.Checked, "flower switch changes and persists immediately");
         pet.StartCircuit();
         pet.AdvanceCircuit(Sample(Leg.Walk),71100);
         Check(!pet.OwnedForms.OfType<Scenery>().Any(s=>s.Visible), "disabled flower trail stays off during a walk");
-        pet.StopCircuit();
+        pet.StopActivity();
+        pet.Location = new Point(area.Left+(area.Width-pet.Width)/2,area.Bottom-pet.Height-168);
+        pet.Drop();
+        var home = pet.Bounds;
+        Scenery Prop() => pet.OwnedForms.OfType<Scenery>().Single(s => s.Visible);
+        int smallWidth = Prop().Width;
+        var props = Option("完整显示道具");
+        props.AccessibilityObject.DoDefaultAction();
+        Check(Prop().Width > smallWidth && Preferences.Load(file).FullProps && Prop().Bottom <= area.Bottom,
+            "switching the cloud at rest changes only the accessory and saves the setting");
+        pet.StartCircuit(journey:default(Journey));
+        var route = pet.ActiveCircuit;
+        props.AccessibilityObject.DoDefaultAction();
+        pet.AdvanceCircuit(Sample(Leg.Ride),73500);
+        Check(pet.ActiveCircuit == route && Prop().Left == area.Left && Prop().Right == area.Right,
+            "the zipline spans the monitor even while other props stay compact");
+        pet.AdvanceCircuit(route.Duration-1,76000);
+        var lastCloud = Prop().Bounds;
+        pet.AdvanceCircuit(route.Duration,76001);
+        Check(pet.Bounds == home && Prop().Bounds == lastCloud && lastCloud.Width == smallWidth,
+            "cloud stays in place through the last frame and the transition to idle");
+        pet.ToggleVisible();
+        Check(!pet.Visible && !pet.OwnedForms.OfType<Scenery>().Any(s=>s.Visible),
+            "hiding the pet also hides the cloud");
+        pet.React(Gesture.Wave);
+        Check(pet.Visible && Prop().Bounds == lastCloud, "a tray action restores the cloud without a new lap");
+        pet.StopActivity();
+        pet.Top = area.Bottom - pet.Height;
+        pet.Drop();
+        Check(!pet.OwnedForms.OfType<Scenery>().Any(s=>s.Visible), "sitting on the taskbar releases the floating cloud");
         settings.Close();
         pet.Close();
     }
 
-    internal static void Render(Layer layer, Bitmap stage, Rectangle area, Size size, TravelFrame frame, FlowerTrail trail, int now)
+    internal static void Render(Layer layer, Bitmap stage, Rectangle area, Size size, TravelFrame frame, FlowerTrail trail, int now, bool compact = false)
     {
         using var g = Graphics.FromImage(stage);
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -159,15 +224,24 @@ internal static class EdgeCheck
         using var pixels = new Bitmap(size.Width, size.Height + depth, PixelFormat.Format32bppPArgb);
         layer.Render(cel,pixels,size.Height);
         g.DrawImageUnscaled(pixels,frame.Location);
-        if(cel.Riding) Zipline.Draw(g,area,pet);
+        if(cel.Riding) Zipline.Draw(g,area,pet,layer.Handle(size,cel.Column));
+        if (frame.Cloud > 0)
+        {
+            var strip = Cloud.Bounds(pet,area,compact);
+            var state = g.Save();
+            g.TranslateTransform(strip.Left,strip.Top);
+            Cloud.Draw(g,strip.Size,frame.Cloud,compact);
+            g.Restore(state);
+        }
         if (frame.Knot is Point grip)
         {
             bool left = cel.InAir ? cel.Side == Wall.Left : pet.Left == area.Left;
-            var balloon = Balloon.Bounds(grip,size.Width,left,frame.Seconds);
+            grip.Offset(layer.GripOffset(pet, left ? Wall.Left : Wall.Right));
+            var balloon = Balloon.Bounds(grip,size.Width,left,frame.Seconds,compact);
             var saved = g.Save();
             g.SetClip(area);
             g.TranslateTransform(balloon.X,balloon.Y);
-            Balloon.Draw(g,size.Width,left,frame.Seconds);
+            Balloon.Draw(g,size.Width,left,frame.Seconds,compact);
             g.Restore(saved);
         }
         if(cel.Strolling) trail.Step(area,pet,cel.Side==Wall.Left,now);

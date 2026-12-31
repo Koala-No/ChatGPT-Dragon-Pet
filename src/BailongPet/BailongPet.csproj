@@ -16,7 +16,8 @@
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.5.0</Version>
+    <Version>1.8.0</Version>
+    <DefineConstants Condition="'$(StationPreview)' == 'true'">$(DefineConstants);STATION_PREVIEW</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <Product>白龙娘</Product>
@@ -27,22 +28,53 @@
     <Copyright>Copyright (c) 2026 Koala-No</Copyright>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(StationPreview)' == 'true'">
+    <Product>云上小站</Product>
+    <AssemblyTitle>云上小站</AssemblyTitle>
+    <ApplicationIcon>$(ArtDir)scenery\Station.ico</ApplicationIcon>
+    <Description>白龙娘 · 云上小站独立试用</Description>
+    <InformationalVersion>$(Version)-station.preview</InformationalVersion>
+  </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Check" />
     <NativeSource Include="$(NativeDir)src\**\*.rs" />
-    <SpriteSource Include="$(ArtDir)character\*.png" />
+    <SpriteSource Include="$(ArtDir)character\*.png" Exclude="$(ArtDir)character\corner*.png" />
+    <SpriteSource Include="$(ArtDir)character\cornerRight.png;$(ArtDir)character\cornerRightFall.png" />
+    <CompanionSource Include="$(ArtDir)companions\*.png;$(ArtDir)originals\*.png" />
+    <EmbeddedResource Include="$(ArtDir)classic\*Original.ico" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(ArtDir)classic\*Preview.png" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(ArtDir)classic\*.png" Exclude="$(ArtDir)classic\*Preview.png" LogicalName="%(Filename)Original.png" />
+    <EmbeddedResource Include="@(CompanionSource->'obj\companions\%(Filename).sprite')" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(ArtDir)Lanxi.ico;$(ArtDir)Liuguang.ico;$(ArtDir)Douya.ico;$(ArtDir)Liuguang.png;$(ArtDir)Douya.png;$(ArtDir)Lanxi.png"
+                      LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="@(SpriteSource->'obj\sprites\%(Filename).sprite')" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(ArtDir)Clips.json" LogicalName="Clips.json" />
+    <EmbeddedResource Include="$(ArtDir)scenery\*.png" LogicalName="Scenery.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(ArtDir)scenery\train\*.png" LogicalName="Rail.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(ArtDir)scenery\Station.ico" LogicalName="Station.ico" />
+    <EmbeddedResource Include="$(ArtDir)portrait-8k.png" LogicalName="BailongPortrait.png" Condition="'$(StationPreview)' == 'true'" />
+    <EmbeddedResource Include="$(ArtDir)stickers\Xiaoyun\Standing.png;$(ArtDir)stickers\Xiaoyun\Folded.png;$(ArtDir)Xiaoxing.png"
+                      LogicalName="Sticker.%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(ArtDir)Bailong.ico" LogicalName="Pet.ico" />
-    <Content Include="$(PixelsDir)bailong_pixels.dll;$(RootDir)licenses\*.txt;$(RootDir)LICENSE;$(RootDir)THIRD-PARTY-NOTICES.md"
+    <Content Include="$(PixelsDir)bailong_pixels.dll" Link="bailong_pixels.dll"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest">
+      <ExcludeFromSingleFile Condition="'$(StationPreview)' != 'true'">true</ExcludeFromSingleFile>
+    </Content>
+    <Content Include="$(RootDir)licenses\*.txt;$(RootDir)LICENSE;$(RootDir)THIRD-PARTY-NOTICES.md"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
   <Target Name="PackSprites" BeforeTargets="PrepareForBuild"
           Inputs="$(NativeDir)Cargo.toml;$(NativeDir)Cargo.lock;@(NativeSource);@(SpriteSource)"
-          Outputs="obj\sprites.stamp;$(PixelsDir)bailong_pixels.dll;@(SpriteSource->'obj\sprites\%(Filename).sprite')">
+          Outputs="obj\sprites.stamp;$(PixelsDir)bailong_pixels.dll;$(PixelsDir)pack.exe;@(SpriteSource->'obj\sprites\%(Filename).sprite')">
     <Exec Command="cargo build --manifest-path &quot;$(NativeDir)Cargo.toml&quot; --target-dir &quot;$(NativeDir)target&quot; --locked --release --features packer" />
     <Exec Command="&quot;$(PixelsDir)pack.exe&quot; &quot;$(ArtDir)character&quot; obj\sprites" />
     <Touch Files="obj\sprites.stamp" AlwaysCreate="true" />
+  </Target>
+  <Target Name="PackCompanions" BeforeTargets="PrepareForBuild" DependsOnTargets="PackSprites"
+          Inputs="$(PixelsDir)pack.exe;@(CompanionSource)"
+          Outputs="@(CompanionSource->'obj\companions\%(Filename).sprite')">
+    <Exec Command="&quot;$(PixelsDir)pack.exe&quot; &quot;$(ArtDir)companions&quot; obj\companions" />
+    <Exec Command="&quot;$(PixelsDir)pack.exe&quot; &quot;$(ArtDir)originals&quot; obj\companions" />
   </Target>
 </Project>

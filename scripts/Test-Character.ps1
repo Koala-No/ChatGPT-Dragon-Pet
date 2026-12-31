@@ -5,10 +5,15 @@ param([string] $Path = (Join-Path $PSScriptRoot '../assets/character'))
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $groups = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../docs/character-assets.json') -Raw | ConvertFrom-Json
-$folder = (Get-Item -LiteralPath $Path).FullName
+$folder = [IO.Path]::TrimEndingDirectorySeparator((Get-Item -LiteralPath $Path).FullName)
 $names = @(Get-ChildItem -LiteralPath $folder -File -Force -Filter '*.png' | ForEach-Object Name)
 $missing = @($groups.files | Where-Object { $_ -cnotin $names })
 $extra = @($names | Where-Object { $_ -cnotin $groups.files })
+# The source directory retains retired corner drawings. Candidate folders
+# contain only the sprites embedded by BailongPet.csproj.
+if ($folder -eq [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../assets/character'))) {
+    $extra = @($extra | Where-Object { $_ -cnotlike 'corner*.png' })
+}
 if ($missing.Count -or $extra.Count) {
     $issues = @(
         if ($missing.Count) { "缺少 $($missing -join '、')" }
@@ -41,11 +46,12 @@ public static class BailongSpriteCheck
             throw new InvalidDataException($"{name} 请导出为每通道 8 位的 RGBA PNG。");
     }
 
-    public static void Alpha(string name, IntPtr pixels, int stride, int w, int h, int splitX, int splitY)
+    public static int Alpha(string name, IntPtr pixels, int stride, int w, int h, int splitX, int splitY)
     {
         if (splitX < 1 || splitX > w || splitY < 1 || splitY > h)
             throw new InvalidDataException($"{name} 分格线超出画布，请核对 character-assets.json。");
         int[] xs = { 0, splitX, w }, ys = { 0, splitY, h };
+        int cells = 0;
         for (int row = 0; ys[row] < h; row++)
         for (int col = 0; xs[col] < w; col++)
         {
@@ -61,11 +67,14 @@ public static class BailongSpriteCheck
             if (!clear || !ink)
                 throw new InvalidDataException($"{name} 第 {row+1} 行第 {col+1} 格" +
                     (ink ? "缺少全透明像素。" : "是空白帧。"));
+            cells++;
         }
+        return cells;
     }
 }
 '@
 
+$cells = 0
 foreach ($group in $groups) {
     foreach ($name in $group.files) {
         $file = Join-Path $folder $name
@@ -75,7 +84,7 @@ foreach ($group in $groups) {
             $bounds = [System.Drawing.Rectangle]::new(0, 0, $image.Width, $image.Height)
             $data = $image.LockBits($bounds, 'ReadOnly', 'Format32bppArgb')
             try {
-                [BailongSpriteCheck]::Alpha($name, $data.Scan0, $data.Stride, $image.Width, $image.Height,
+                $cells += [BailongSpriteCheck]::Alpha($name, $data.Scan0, $data.Stride, $image.Width, $image.Height,
                     $group.splitX, $group.splitY)
             } finally {
                 $image.UnlockBits($data)
@@ -86,4 +95,4 @@ foreach ($group in $groups) {
     }
 }
 
-"已检查 $($names.Count) 张贴图，文件名、尺寸、8 位 RGBA 格式与分格透明度均符合要求。"
+"已检查 $($groups.files.Count) 张贴图、$cells 个图格，文件名、尺寸、8 位 RGBA 格式与分格透明度均符合要求。"

@@ -3,6 +3,32 @@ using Microsoft.Win32;
 
 internal static class StartupCheck
 {
+    internal static void StickerCommands()
+    {
+        if (BailongPet.Program.ParseCommand(["--sticker", "xiaoyun"]) != BailongPet.Program.Launch.Xiaoyun ||
+            BailongPet.Program.ParseCommand(["--sticker", "xiaoxing"]) != BailongPet.Program.Launch.Xiaoxing ||
+            BailongPet.Program.ParseCommand([]) != BailongPet.Program.Launch.Show ||
+            BailongPet.Program.ParseCommand(["--sticker"]) != null ||
+            BailongPet.Program.ParseCommand(["--sticker", "other"]) != null ||
+            BailongPet.Program.ParseCommand(["--sticker", "xiaoyun", "--settings"]) != null)
+            throw new InvalidOperationException("Invalid sticker routing or an accidental main-window request.");
+
+        // Unnamed events cannot compete with a running desktop pet.
+        using var exit = new AutoResetEvent(false);
+        using var recall = new AutoResetEvent(false);
+        using var xiaoyun = new AutoResetEvent(false);
+        using var xiaoxing = new AutoResetEvent(false);
+        EventWaitHandle[] wake = [recall, xiaoyun, xiaoxing];
+        foreach (var signal in new[] { xiaoyun, xiaoxing })
+        {
+            signal.Set();
+            if (!Startup.WaitForDesktop(exit, wake) || !signal.WaitOne(0) ||
+                WaitHandle.WaitAny(wake, 0) != WaitHandle.WaitTimeout)
+                throw new InvalidOperationException("Sticker wake lost, duplicated or sent to another window.");
+        }
+        Console.WriteLine("Sticker requests parsed and replayed independently during delayed startup.");
+    }
+
     internal static void Run(string folder)
     {
         string id = Guid.NewGuid().ToString("N");

@@ -199,9 +199,9 @@ internal static class ActivityCheck
         Hit(Cel.Walk(Wall.Left,0),145,341,Gesture.Toss);
         Hit(Cel.Walk(Wall.Right,0),431,341,Gesture.Toss);
         Hit(Cel.Ride(Wall.Left,false),447,171,Gesture.Toss);
-        Hit(Cel.Climb(Wall.Left,new ClimbCycle(74,0,0,true)),308,171,Gesture.Toss);
-        Hit(Cel.Climb(Wall.Right,new ClimbCycle(74,0,0,true)),268,171,Gesture.Toss);
-        if (Reactions.Hit(new Point(353,515),baseSize,front.AtTaskbar(),24)!=Gesture.Toss)
+        Hit(Cel.Climb(Wall.Left,new ClimbCycle(50,0,0,true)),280,171,Gesture.Toss);
+        Hit(Cel.Climb(Wall.Right,new ClimbCycle(50,0,0,true)),296,171,Gesture.Toss);
+        if (Reactions.Hit(new Point(385,436),baseSize,front.AtTaskbar(),24)!=Gesture.Toss)
             throw new InvalidOperationException("thin taskbar hit zone");
         Console.WriteLine("Touch map from on-screen coordinates, including both corners, OK");
         var motion = new Motion();

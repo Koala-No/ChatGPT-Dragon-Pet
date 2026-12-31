@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 
 namespace BailongPet;
@@ -7,16 +8,16 @@ internal sealed partial class Companion : PetSurface
     private readonly Preferences prefs;
     private readonly string settingsPath;
     private readonly Motion motion = new();
-    private readonly IdleRepertoire idle = new(Random.Shared);
-    private readonly Layer layer = new();
+    private readonly Layer layer;
     private readonly NotifyIcon tray;
+    private readonly Icon? stationBadge=Program.Preview ? StationScenery.LoadIcon() : null;
+    private Action? openNotice;
     private readonly ReleaseMonitor releases = new();
     private readonly FramePacer timer;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private SettingsWindow? settings;
     private bool menuOpen;
-    private readonly Stream iconSource = Layer.Asset("Pet.ico");
-    private readonly Icon portrait;
+    private Icon portrait;
     private Cel cel = Cel.Neutral;
     private Wall corner;
     private Point lastCursor = System.Windows.Forms.Cursor.Position;
@@ -28,39 +29,97 @@ internal sealed partial class Companion : PetSurface
     private bool held;
     private const int HoldTime = 620;
     private bool dragging, secondClick, placed;
-    private long nextBlink, nextWalk, lastMove;
+    private long lastMove;
     private double ScaleFactor => DeviceDpi / 96d * prefs.Percent / 100d;
     private int Px(double dip) => (int)Math.Round(ScaleFactor * dip);
     private Point Feet => new(Left + Width / 2, Bottom);
     private Perch CurrentScreen => Perch.On(Screen.FromRectangle(Bounds), DeviceDpi);
     private Cel Pose => circuit == null && prefs.Seated ? cel.AtTaskbar(corner) : cel;
 
-    public Companion(EventWaitHandle recall, EventWaitHandle exit, EventWaitHandle configure, EventWaitHandle tour, string settingsPath)
+    public Companion(EventWaitHandle recall, EventWaitHandle exit, EventWaitHandle configure,
+        EventWaitHandle tour, EventWaitHandle skins, string settingsPath, params EventWaitHandle[] extraSignals)
     {
         this.settingsPath = settingsPath;
         prefs = Preferences.Load(settingsPath);
-        Text = "白龙娘";
-        AccessibleName = "白龙娘桌宠";
+        paper = new StationPaper(prefs);
+        if (Program.Preview)
+        {
+            prefs.AutoUpdate = prefs.ShowCodex = prefs.ShowDeepSeek = prefs.ShowAntigravity = false;
+            prefs.FollowSkin = SkinTargets.None;
+        }
+        layer = new Layer(prefs.Character, prefs.Original);
         AccessibleDescription = "轻触不同部位互动，双击跳跃，拖到任务栏上沿坐下，滚轮调节大小，右键打开菜单。";
-        TopMost = prefs.AlwaysOnTop;
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.StandardDoubleClick | ControlStyles.StandardClick, true);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
-        portrait = new Icon(iconSource, 32, 32);
-        Icon = portrait;
-        tray = new NotifyIcon
-        {
-            Icon = portrait, Text = "白龙娘 · 单击显示或隐藏，右键打开菜单",
-            Visible = true
-        };
+        portrait = prefs.DesktopSkin.LoadIcon();
+        tray = new NotifyIcon();
+        ApplyProfile();
+        tray.Visible = true;
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleVisible(); };
         tray.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) ShowMenu(System.Windows.Forms.Cursor.Position); };
-        tray.BalloonTipClicked += (_,_) => OpenSettings(SettingsPage.Updates);
+        tray.BalloonTipClicked += (_,_) => openNotice?.Invoke();
         releases.Changed += () => settings?.RefreshUpdates();
-        releases.Available += () => tray.ShowBalloonTip(10000, $"白龙娘 v{releases.NewVersion} 可更新",
-            "点击查看新版本和下载选项。", ToolTipIcon.Info);
-        timer = new FramePacer(prefs.Fps,recall,exit,configure,tour);
+        releases.Available += () => Notify($"{prefs.Profile.Title} v{releases.NewVersion} 可更新",
+            "点击查看新版本和下载选项。", ToolTipIcon.Info, () => OpenSettings(SettingsPage.Updates));
+        timer = new FramePacer(prefs.Fps, [recall, exit, configure, tour, skins, ..extraSignals]);
         usage.Changed += OnUsageChanged;
+        ConnectStation();
+    }
+
+    private void Notify(string title, string message, ToolTipIcon icon, Action open)
+    {
+        openNotice = open;
+        tray.ShowBalloonTip(9000,title,message,icon);
+    }
+
+    private void ApplyProfile()
+    {
+        Text = prefs.Profile.Title;
+        AccessibleName = Text + "桌宠";
+        Icon = portrait;
+        tray.Icon = stationBadge ?? portrait;
+        string version=Program.Preview ? "云上小站 · 独立试用" : prefs.Profile.Title;
+        tray.Text = $"{prefs.DesktopSkin.Name} · {version} · 单击显示或隐藏，右键打开菜单";
+        settings?.RefreshCharacter(portrait);
+        if (paper.FollowDesktop(prefs))
+        {
+            station?.RefreshPrint();
+            if (station==null) deskFrame?.RefreshScene();
+        }
+        else station?.RefreshDesktop();
+    }
+
+    internal void SetCharacter(Character character) =>
+        ChangeDesktop(CharacterProfile.All[(int)character].SkinFor(prefs.Original));
+
+    private void SetOriginal(bool original) => ChangeDesktop(prefs.Profile.SkinFor(original));
+
+    private void ChangeDesktop(SkinProfile profile)
+    {
+        if (prefs.Skin == profile) return;
+        SelectSkin(profile);
+        SyncSkin();
+    }
+
+    private void SelectSkin(SkinProfile profile)
+    {
+        prefs.SkinSource = profile.Source;
+        if (profile.Character is not Character character || profile == prefs.DesktopSkin)
+        {
+            Remember();
+            return;
+        }
+        if (press.HasValue) Capture = false;
+        previousTouch = null;
+        layer.SetCharacter(character, profile.Original);
+        prefs.Character = character;
+        prefs.Original = profile.Original;
+        using var previous = portrait;
+        portrait = profile.LoadIcon();
+        ApplyProfile();
+        StopActivity();
+        Remember();
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -72,10 +131,10 @@ internal sealed partial class Companion : PetSurface
         }
         if (keyData == Keys.Space) { Play(Act.Jump); return true; }
         if (keyData == (Keys.Control | Keys.Oemcomma)) { OpenSettings(); return true; }
+        if (keyData == (Keys.Control | Keys.Enter)) { OpenStation(); return true; }
         if (keyData is Keys.Up or Keys.Down or Keys.Left or Keys.Right)
         {
-            StopCircuit();
-            motion.Stop();
+            StopActivity();
             int x = keyData == Keys.Left ? -1 : keyData == Keys.Right ? 1 : 0;
             int y = keyData == Keys.Up ? -1 : keyData == Keys.Down ? 1 : 0;
             int step = prefs.Seated && corner != Wall.None ? DeviceDpi / 3 + Px(12) : Px(12);
@@ -117,6 +176,7 @@ internal sealed partial class Companion : PetSurface
         if (placed && Visible)
         {
             layer.Draw(this, Pose, true);
+            SupportAtRest(area);
             UpdateBadge();
         }
     }
@@ -130,22 +190,21 @@ internal sealed partial class Companion : PetSurface
 
     private void ToggleSeat()
     {
-        StopCircuit();
+        StopActivity();
         var screen = CurrentScreen;
         if (!screen.Available) return;
         if (!Visible) Show();
-        motion.Stop();
-        cel = Cel.Neutral;
         prefs.Seated = !prefs.Seated;
         ClearFlowers();
         PlaceAt(Feet, screen);
         Bloom(clock.ElapsedMilliseconds);
         Remember();
-        Schedule();
+        schedule.Reset(clock.ElapsedMilliseconds);
     }
 
-    internal void Drop()
+    internal void Drop(bool allowTour = true)
     {
+        RefreshFullScreen();
         dragging = false;
         var screen = CurrentScreen;
         prefs.Seated = screen.Catches(Feet);
@@ -153,31 +212,41 @@ internal sealed partial class Companion : PetSurface
         PlaceAt(Feet, screen);
         Bloom(clock.ElapsedMilliseconds);
         Remember();
-        Schedule();
-        if (!prefs.Seated && prefs.AutoTour && !prefs.Quiet &&
+        schedule.Reset(clock.ElapsedMilliseconds);
+        if (allowTour && !prefs.Seated && prefs.AutoTour && !prefs.Quiet && !focus.Active &&
             (screen.NearWall(Feet.X, Width) != Wall.None || Top <= screen.WorkArea.Top + DeviceDpi / 4))
         {
             StartCircuit(fromDrop: true);
             return;
         }
-        if (!prefs.Quiet) Play(Act.Idle);
+        if (allowTour && !prefs.Quiet) Play(Act.Idle, automatic:true);
+        else timer.Rate = IdleRate;
     }
 
-    private static void OpenPortrait()
+    private async void OpenPortrait(Character current, bool original)
     {
-        string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "BailongPet", "白龙娘-8K.png");
-        Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+        void Retry(string reason)
+        {
+            if (IsDisposed) return;
+            Notify($"{CharacterProfile.All[(int)current].SkinFor(original).Name} · 8K 立绘", reason + " 点击重试。",
+                ToolTipIcon.Warning, () => OpenPortrait(current, original));
+        }
+        try
+        {
+            string file = await Task.Run(() => Layer.PortraitPath(current, original));
+            if (!IsDisposed) Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+        }
+        catch (UnauthorizedAccessException) { Retry("请允许桌宠写入本地数据目录。"); }
+        catch (IOException ex) { Retry("保存立绘时出错。" + ex.Message); }
+        catch (Win32Exception ex) { Retry("Windows 打开图片时出错。" + ex.Message); }
     }
 
     private void ResizePet(int percent)
     {
         if (percent == prefs.Percent) return;
-        StopCircuit();
+        StopActivity();
         prefs.Percent = percent;
         ClearFlowers();
-        motion.Stop();
-        cel = Cel.Neutral;
         var screen = CurrentScreen;
         int x = (prefs.Seated ? corner : Wall.None) switch
         {
@@ -193,7 +262,7 @@ internal sealed partial class Companion : PetSurface
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
         base.OnDpiChanged(e);
-        if (placed) BeginInvoke(() => { if (!dragging) { StopCircuit(); PlaceAt(Feet, CurrentScreen); } });
+        if (placed) BeginInvoke(AdjustToDisplay);
     }
 
     protected override void WndProc(ref Message m)
@@ -207,6 +276,11 @@ internal sealed partial class Companion : PetSurface
                 case 2: Close(); break;
                 case 3: OpenSettings(); break;
                 case 4: if (circuit == null) StartCircuit(); break;
+                case 5: ShowSkinSync(); break;
+                case 6: ShowSticker(StickerId.Xiaoyun); break;
+                case 7: ShowSticker(StickerId.Xiaoxing); break;
+                case 8: OpenStation(); break;
+                case 9: OpenStation(StationPage.Inbox); break;
             }
             return;
         }
@@ -218,17 +292,36 @@ internal sealed partial class Companion : PetSurface
         }
         base.WndProc(ref m);
         if (placed && (m.Msg == DisplayChange || (m.Msg == SettingChange && m.WParam == 47)))
-            BeginInvoke(() => { StopCircuit(); ClearFlowers(); motion.Stop(); cel = Cel.Neutral; PlaceAt(Feet, CurrentScreen); Remember(); });
+            BeginInvoke(AdjustToDisplay);
+    }
+
+    private void AdjustToDisplay()
+    {
+        RefreshFullScreen();
+        if (!IsDisposed)
+        {
+            RepositionStickers();
+            deskFrame?.FitToScreen();
+        }
+        if (dragging || IsDisposed) return;
+        StopActivity();
+        ClearFlowers();
+        PlaceAt(Feet, CurrentScreen);
+        Remember();
     }
 
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        Schedule();
-        if (prefs.Quiet) layer.Draw(this, Pose, true);
-        else Play(Act.Wave);
+        schedule.Reset(clock.ElapsedMilliseconds);
+        ConfigureFullScreen();
+        if (Visible)
+        {
+            if (prefs.Quiet) { layer.Draw(this, Pose, true); timer.Rate = IdleRate; }
+            else Play(Act.Wave);
+            ConfigureUsage();
+        }
         timer.Start(Handle);
-        usage.Configure(prefs.ShowCodex, prefs.ShowDeepSeek);
         releases.Configure(prefs.AutoUpdate);
     }
 
@@ -243,41 +336,54 @@ internal sealed partial class Companion : PetSurface
         base.OnVisibleChanged(e);
         if (placed && Visible)
         {
-            timer.Rate = prefs.Fps;
-            usage.Configure(prefs.ShowCodex, prefs.ShowDeepSeek);
+            FullScreenPaused = false;
+            LayerPosition.Sync(this, PinPet);
+        }
+        if (placed && !Disposing)
+        {
+            SyncStickerVisibility();
+            SyncDeskFrame();
+        }
+        if (placed && Visible)
+        {
+            schedule.Reset(clock.ElapsedMilliseconds);
+            timer.Rate = IdleRate;
+            SupportAtRest(CurrentScreen.WorkArea);
+            ConfigureUsage();
+            RefreshFullScreen();
         }
     }
 
     private void Summon()
     {
-        StopCircuit();
+        if (DeferReveal()) return;
+        StopActivity();
         if (!Visible) Show();
         PlaceAt(Feet);
-        BringToFront();
+        LayerPosition.Raise(this, PinPet);
         Play(Act.Wave);
     }
 
-    private void ToggleVisible()
+    internal void ToggleVisible()
     {
-        if (!Visible) { Summon(); return; }
-        StopCircuit();
-        ClearFlowers();
-        motion.Stop();
-        layer.HideHem();
-        badge?.Hide();
-        if (settings == null) usage.Configure(false, false);
-        Hide();
-        timer.Rate = 0;
-        layer.ReleaseAnimation();
+        if (!Visible && !FullScreenPaused) { Summon(); return; }
+        DisposeFullScreen();
+        if (FullScreenPaused) { FullScreenPaused = false; return; }
+        HidePet();
     }
 
-    private void Schedule()
+    private void HidePet()
     {
-        long now = clock.ElapsedMilliseconds;
-        nextBlink = now + Random.Shared.Next(2500, 5800);
-        idle.Rest(now);
-        nextWalk = now + Random.Shared.Next(36000, 76000);
-        nextCircuit = now + Random.Shared.Next(95000, 160000);
+        Hide();
+        StopActivity();
+        ClearFlowers();
+        cord.ResetSurface();
+        layer.HideHem();
+        badge?.Hide();
+        HideStationIndicators();
+        if (settings == null) usage.Configure(false, false, false);
+        timer.Rate = 0;
+        layer.ReleaseAnimation();
     }
 
     private void PaintCel(Cel frame)
@@ -286,19 +392,18 @@ internal sealed partial class Companion : PetSurface
         layer.Draw(this, Pose);
     }
 
-    private void Play(Act act)
+    private void Play(Act act, bool automatic = false)
     {
-        StopCircuit();
-        if (!Visible) Show();
+        BeginActivity(automatic);
         int dx = 0;
         if (act is Act.Left or Act.Right)
         {
             ClearFlowers();
-            prefs.Seated = false;
             var screen = CurrentScreen;
             var area = screen.WorkArea;
-            onGround = screen.Catches(Feet);
-            if (onGround) Top = area.Bottom - Height;
+            prefs.Seated = screen.Catches(Feet);
+            if (prefs.Seated) Top = area.Bottom - Height;
+            SupportAtRest(area);
             int dir = act == Act.Left ? -1 : 1;
             dx = Math.Clamp(Left + dir * Px(156), area.Left, area.Right - Width) - Left;
             if (Math.Abs(dx) < Px(28))
@@ -308,19 +413,17 @@ internal sealed partial class Companion : PetSurface
             }
         }
         motion.Play(act, clock.ElapsedMilliseconds, Left, dx);
-        PaintCel(motion.Walking && onGround ? GroundPose(new Cel((int)act, 0)) : new Cel((int)act, 0));
+        PaintCel(motion.Walking && prefs.Seated ? GroundPose(new Cel((int)act, 0)) : new Cel((int)act, 0));
         UpdateBadge();
-        timer.Rate = prefs.Fps;
+        timer.Rate = motion.Walking ? prefs.Fps : Math.Min(prefs.Fps, 30);
     }
 
     internal void React(Gesture gesture)
     {
         if (gesture == Gesture.Wave) { Play(Act.Wave); return; }
-        StopCircuit();
-        if (!Visible) Show();
+        BeginActivity(false);
         long now = clock.ElapsedMilliseconds;
-        idle.Rest(now);
-        timer.Rate = prefs.Fps;
+        timer.Rate = Math.Min(prefs.Fps, 30);
         PaintCel(motion.React(gesture,now));
         UpdateBadge();
     }
@@ -347,92 +450,69 @@ internal sealed partial class Companion : PetSurface
             return;
         }
         PaintFlowers(now);
-        var mouse = System.Windows.Forms.Cursor.Position;
-        if (mouse != lastCursor) { lastCursor = mouse; lastMove = now; }
-
         if (motion.Busy)
         {
             bool walking = motion.Walking;
             var (frame, x) = motion.Step(now);
-            if (walking && Left != x) Left = x;
-            if (walking && onGround && motion.Busy)
+            if (walking && Left != x)
+            {
+                Left = x;
+                if (cord.Visible) cord.Left = x + (Width - cord.Width) / 2;
+            }
+            if (!motion.Busy) EndActivity(Finish.Completed, completedWalk: walking);
+            else if (walking && prefs.Seated)
             {
                 var ground = GroundPose(frame);
                 PaintCel(ground);
                 if (prefs.Flowers) garden.Step(CurrentScreen.WorkArea, Bounds, ground.Side == Wall.Left, now);
             }
-            else if (walking && onGround)
-            {
-                prefs.Seated = true;
-                cel = Cel.Neutral;
-                PlaceAt(Feet);
-                Bloom(now);
-            }
             else PaintCel(frame);
-            if (!motion.Busy)
-            {
-                if (walking) Remember();
-                UpdateBadge();
-                nextBlink = now + Random.Shared.Next(2600, 6100);
-                timer.Rate = Math.Min(prefs.Fps,30);
-            }
             return;
         }
-        if (prefs.Quiet)
+        if (!focus.Active && TryAutomatic(now)) return;
+        if (focus.Active || prefs.Quiet || !prefs.Follow)
         {
-            PaintCel(Cel.Neutral);
-            timer.Rate = garden.Count > 0 ? Math.Min(24,prefs.Fps) : 0;
+            Rest();
             return;
         }
-        if (prefs.AutoTour && now >= nextCircuit)
+        var mouse = System.Windows.Forms.Cursor.Position;
+        if (mouse != lastCursor) { lastCursor = mouse; lastMove = now; }
+        if (now - lastMove >= 2200)
         {
-            StartCircuit(automatic: true);
+            Rest();
             return;
         }
-        if (prefs.Wander && now >= nextWalk)
-        {
-            nextWalk = now + Random.Shared.Next(36000, 76000);
-            Play(Random.Shared.Next(2) == 0 ? Act.Right : Act.Left);
-            return;
-        }
-        if (now >= idle.NextAt)
-        {
-            timer.Rate = prefs.Fps;
-            PaintCel(idle.Start(motion, now, prefs.Seated, Left));
-            UpdateBadge();
-            return;
-        }
-        if (now >= nextBlink) { Play(Act.Idle); return; }
-
-        int center = prefs.Seated ? corner switch { Wall.Left => 26, Wall.Right => 74, _ => 50 } : 50;
-        int dx = mouse.X - (Left + Width * center / 100);
-        int dy = mouse.Y - (prefs.Seated && corner == Wall.None
-            ? Bottom - (int)Math.Round(680 * Layer.SeatScale(Width,layer.Depth))
-            : Top + Height * (prefs.Seated ? 60 : 43) / 100);
+        var eyes = Reactions.Eyes(prefs.Character,ClientSize,Pose,layer.Depth,prefs.Original);
+        int dx = mouse.X - Left - eyes.X;
+        int dy = mouse.Y - Top - eyes.Y;
         double distance = Math.Sqrt((double)dx * dx + (double)dy * dy);
-        if (prefs.Follow && now - lastMove < 2200 && distance > Px(18) && distance < Px(580))
+        if (distance > Px(18) && distance < Px(580))
         {
             timer.Rate = Math.Min(prefs.Fps,30);
             PaintCel(motion.Track(Motion.Direction(dx, dy), now));
         }
-        else
+        else Rest();
+    }
+
+    private void Rest()
+    {
+        if (cel != Cel.Neutral)
         {
             motion.Stop();
             PaintCel(Cel.Neutral);
-            timer.Rate = Math.Min(prefs.Fps, garden.Count > 0 ? 24 : prefs.Follow ? 15 : 3);
         }
+        timer.Rate = IdleRate;
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left) return;
-        touched = Reactions.Hit(e.Location, ClientSize, Pose,layer.Depth);
+        touched = Reactions.Hit(e.Location, ClientSize, Pose, layer.Depth, prefs.Character, prefs.Original);
         held = false;
         pressStarted = clock.ElapsedMilliseconds;
         timer.Rate = 15;
         circuitClock.Stop();
-        motion.Stop();
         press = PointToScreen(e.Location);
         grab = e.Location;
         secondClick = e.Clicks >= 2;
@@ -449,10 +529,11 @@ internal sealed partial class Companion : PetSurface
             Math.Abs(start.Y - p.Y) < SystemInformation.DragSize.Height) return;
         if (!dragging)
         {
-            StopCircuit(draggingAway: true);
-            ClearFlowers();
+            EndActivity(Finish.Drag);
+            timer.Rate = 0;
             dragging = true;
             badge?.Hide();
+            HideStationIndicators();
             Cursor = Cursors.SizeAll;
             PaintCel(new Cel((int)Act.Wait, 3));
         }
@@ -501,14 +582,13 @@ internal sealed partial class Companion : PetSurface
         {
             press = null;
             Cursor = Cursors.Hand;
-            if (dragging) Drop();
-            else
+            if (dragging) Drop(allowTour: false);
+            else if (circuit != null)
             {
-                if (circuit != null) circuitClock.Start();
-                else PaintCel(Cel.Neutral);
+                circuitClock.Start();
                 timer.Rate = prefs.Fps;
-                UpdateBadge();
             }
+            else StopActivity();
         }
     }
 
@@ -521,28 +601,44 @@ internal sealed partial class Companion : PetSurface
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        if (e.CloseReason==CloseReason.UserClosing && station?.CloseWhenPrinted(ResumeExit)==true)
+        {
+            e.Cancel=true;
+            base.OnFormClosing(e);
+            return;
+        }
         timer.Stop();
         circuitClock.Stop();
+        station?.Close();
         settings?.Close();
+        skinWindow?.Close();
         tray.Visible = false;
         if (placed) Remember();
         base.OnFormClosing(e);
+
+        void ResumeExit()
+        {
+            if (!IsDisposed && IsHandleCreated && !Disposing) BeginInvoke(Close);
+        }
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing && !IsDisposed)
         {
+            DisposeFullScreen();
+            DisposeStation();
             timer.Dispose();
             releases.Dispose();
             usage.Dispose();
+            DisposeStickers();
             badge?.Dispose();
             cord.Dispose();
             meadow.Dispose();
             garden.Dispose();
             tray.Dispose();
+            stationBadge?.Dispose();
             portrait.Dispose();
-            iconSource.Dispose();
             layer.Dispose();
         }
         base.Dispose(disposing);

@@ -10,19 +10,25 @@ internal sealed partial class Companion
     private Circuit? circuit;
     internal Circuit ActiveCircuit => circuit ?? throw new InvalidOperationException("当前没有绕屏动作。");
     private Wall nextWall;
-    private long nextCircuit, nextGardenFrame;
-    private bool onGround;
+    private long nextGardenFrame;
     private Leg currentLeg;
 
     private static Cel GroundPose(Cel frame) =>
         Cel.Walk(frame.Row == (int)Act.Left ? Wall.Left : Wall.Right, frame.Column % 4);
 
+    private void SupportAtRest(Rectangle area)
+    {
+        if (!prefs.Seated && !dragging && Bottom < area.Bottom)
+            cord.Support(this, area, 1, !prefs.FullProps);
+        else if (cord.Visible) cord.ResetSurface();
+    }
+
     internal void StartCircuit(bool fromDrop = false, bool automatic = false, Journey? journey = null)
     {
+        BeginActivity(automatic || fromDrop);
         ClearFlowers();
-        if (!Visible) Show();
-        motion.Stop();
         badge?.Hide();
+        HideStationIndicators();
         var monitor = CurrentScreen;
         var area = monitor.WorkArea;
         var wall = Feet.X < area.Left + area.Width / 2 ? Wall.Left : Wall.Right;
@@ -31,7 +37,7 @@ internal sealed partial class Companion
         // Keep the resting point stable while the temporary animation visits other edges.
         prefs.Feet = fromDrop ? new Point(Feet.X, area.Bottom) : Feet;
         if (fromDrop) prefs.Seated = monitor.Available;
-        var trip = journey ?? Journey.Choose(Random.Shared, prefs.FallOnDescent);
+        var trip = journey ?? Journey.Choose(Random.Shared, prefs.FallOnDescent, prefs.Character);
         circuit = new Circuit(monitor, Bounds, wall, fromDrop, Random.Shared, trip);
         if (fromDrop) Remember();
         circuitClock.Restart();
@@ -44,33 +50,38 @@ internal sealed partial class Companion
         var path = ActiveCircuit;
         if (elapsed >= path.Duration)
         {
-            StopCircuit();
-            Remember();
-            Bloom(now);
-            PaintFlowers(now);
+            EndActivity(Finish.Completed);
+            PaintFlowers(clock.ElapsedMilliseconds);
             return;
         }
-        var frame = path.At((int)elapsed);
+        bool compact = !prefs.FullProps;
+        var frame = path.At((int)elapsed, compact);
         currentLeg = frame.Leg;
         cel = frame.Pose;
         layer.Draw(this, cel, destination:frame.Location);
-        if (frame.Leg == Leg.Ride)
+        if (frame.Cloud > 0)
         {
-            cord.PaintAt(this, Zipline.Bounds(path.Area, Size), g => Zipline.Draw(g, path.Area, Bounds));
+            cord.Support(this, path.Area, frame.Cloud, compact);
+        }
+        else if (frame.Leg == Leg.Ride)
+        {
+            var strip = Zipline.Bounds(path.Area, Width, path.MaxRideDrop);
+            cord.PaintAt(this, strip, g => Zipline.Draw(g, strip, Bounds, layer.Handle(Size, cel.Column)));
         }
         else if (frame.Knot is Point grip)
         {
             bool left = cel.InAir ? cel.Side == Wall.Left : Left == path.Area.Left;
-            var strip = Balloon.Bounds(grip, Width, left, frame.Seconds);
+            grip.Offset(layer.GripOffset(Bounds, left ? Wall.Left : Wall.Right));
+            var strip = Balloon.Bounds(grip, Width, left, frame.Seconds,compact);
             cord.PaintAt(this, strip, g =>
             {
                 var clip = path.Area;
                 clip.Offset(-strip.X,-strip.Y);
                 g.SetClip(clip);
-                Balloon.Draw(g, Width, left, frame.Seconds);
+                Balloon.Draw(g, Width, left, frame.Seconds, compact);
             });
         }
-        else if (cord.Visible) cord.Hide();
+        else if (cord.Visible) cord.ResetSurface();
         if (frame.Leg == Leg.Walk && prefs.Flowers && path.Taskbar)
             garden.Step(path.Area, Bounds, frame.Pose.Side == Wall.Left, now);
         PaintFlowers(now);
@@ -84,36 +95,27 @@ internal sealed partial class Companion
         timer.Rate = Math.Min(prefs.Fps,24);
     }
 
-    internal void StopCircuit(bool draggingAway = false)
-    {
-        if (circuit == null) return;
-        circuitClock.Reset();
-        circuit = null;
-        if (cord.Visible) cord.Hide();
-        layer.ReleaseSheet();
-        timer.Rate = Math.Min(30,prefs.Fps);
-        if (draggingAway) prefs.Seated = false;
-        else
-        {
-            cel = Cel.Neutral;
-            PlaceAt(prefs.Feet!.Value);
-        }
-        Schedule();
-    }
-
     private void PaintFlowers(long now)
     {
         if (garden.Count == 0 || now < nextGardenFrame) return;
-        nextGardenFrame = now + 33;
+        nextGardenFrame = now + 40;
         garden.Expire(now);
-        if (garden.Count == 0) meadow.Hide();
-        else meadow.PaintAt(this, garden.Bounds, g => garden.Draw(g, now));
+        if (garden.Count == 0) meadow.ResetSurface();
+        else
+        {
+            var strip = garden.VisibleBounds;
+            meadow.PaintAt(this, strip, g =>
+            {
+                g.TranslateTransform(garden.Bounds.Left - strip.Left, 0);
+                garden.Draw(g, now);
+            });
+        }
     }
 
     private void ClearFlowers()
     {
         garden.Clear();
         nextGardenFrame = 0;
-        if (meadow.Visible) meadow.Hide();
+        meadow.ResetSurface();
     }
 }

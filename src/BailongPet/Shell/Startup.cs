@@ -103,11 +103,10 @@ internal sealed class Startup(string executable, string runPath, string startupF
     }
 
     // Hold the instance mutex throughout the delay. Replay a consumed wake-up
-    // for the frame thread so that a settings or tour request reaches the UI.
-    internal static bool WaitForDesktop(EventWaitHandle exit, EventWaitHandle recall,
-        EventWaitHandle settings, EventWaitHandle tour)
+    // for the frame thread so the original request reaches the UI exactly once.
+    internal static bool WaitForDesktop(EventWaitHandle exit, params EventWaitHandle[] wake)
     {
-        EventWaitHandle[] commands = [exit, recall, settings, tour];
+        EventWaitHandle[] commands = [exit, ..wake];
         int signal = WaitHandle.WaitAny(commands, 15_000);
         while (signal == WaitHandle.WaitTimeout && FindWindowW("Shell_TrayWnd", null) == 0)
             signal = WaitHandle.WaitAny(commands, 500);

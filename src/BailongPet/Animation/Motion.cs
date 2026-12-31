@@ -13,10 +13,15 @@ internal readonly record struct Cel(int Row, int Column, Wall Side = Wall.None, 
     public bool Riding => Row == 13;
     public bool Strolling => Row == 14;
     public static Cel Air(Wall wall, int frame) => new(17, frame, wall);
-    public static Cel Boat(Wall direction, int frame) => new(18, frame, direction);
+    public bool Compact { get; init; }
+    public float Grounding { get; init; }
+    public static Cel Boat(Wall direction, int frame, bool compact = false) =>
+        new(18, frame, direction) { Compact = compact };
+    public static Cel Mount(Wall direction, int frame) => new(19, frame, direction);
     public static Cel Landing(Wall wall, int expression) => new(16, 16 + expression, wall);
     public bool InAir => Row == 17;
     public bool Boating => Row == 18;
+    public bool Mounted => Row == 19;
 
     public static Cel Expression(Gesture pose) => new(15, (int)pose);
     public bool Reacting => Row is 15 or 16;
@@ -46,6 +51,7 @@ internal sealed class Motion
         [150,150,150,150,150,280]
     ];
 
+    private static readonly int[] Lengths = Array.ConvertAll(Durations, frames => frames.Sum());
     private Act? action;
     private Beat[]? beats;
     private long started;
@@ -95,7 +101,7 @@ internal sealed class Motion
         }
         int row = (int)action!.Value;
         var sequence = Durations[row];
-        int duration = sequence.Sum();
+        int duration = Lengths[row];
         int elapsed = (int)Math.Min(now - started, duration);
         int x = origin + (int)Math.Round(travel * (double)elapsed / duration);
         if (elapsed >= duration)

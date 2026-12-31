@@ -14,6 +14,7 @@ internal static class UsageMonitorCheck
         {
             CheckSchedule(ui);
             CheckCancellation(ui);
+            CheckAntigravity(ui);
         }
         finally
         {
@@ -24,6 +25,14 @@ internal static class UsageMonitorCheck
 
     private static void CheckLocations()
     {
+        int searches = 0;
+        var track = Harnesses.Track(_ =>
+        {
+            searches++;
+            return new Harness(Environment.ProcessId, Environment.ProcessPath!, _ => throw new InvalidOperationException());
+        });
+        if (track(default) != track(default) || searches != 1)
+            throw new InvalidOperationException("Repeated a process scan for the same running executable.");
         var apps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
         const string package = "OpenAI.Codex_1.2.3.4_x64__2p2nqsd0c76g0";
         var main = Path.Combine(apps, package, @"app\ChatGPT.exe");
@@ -54,25 +63,25 @@ internal static class UsageMonitorCheck
         {
             if (ui.IsCurrent) throw new InvalidOperationException("Process lookup ran on UI thread.");
             Interlocked.Increment(ref probes);
-            return running ? new Harness(11, token =>
+            return running ? new Harness(11, "sample.exe", token =>
             {
                 if (ui.IsCurrent) throw new InvalidOperationException("Query ran on UI thread.");
                 return Task.FromResult(new UsageReading($"sample {Interlocked.Increment(ref reads)}", "ok"));
             }) : null;
         }
 
-        using var monitor = new UsageMonitor(Find, _ => throw new InvalidOperationException("Disabled feed."), clock);
+        using var monitor = new UsageMonitor(Find, Disabled, Disabled, clock);
         monitor.Changed += () =>
         {
             if (!ui.IsCurrent) throw new InvalidOperationException("Change outside UI thread.");
             events++;
         };
-        monitor.Configure(false, false);
+        monitor.Configure(false, false, false);
         monitor.Refresh();
         ui.Drain();
         if (events != 0 || probes != 0 || clock.Latest != null || monitor.Codex.Summary != "")
             throw new InvalidOperationException("Unexpected work while disabled.");
-        monitor.Configure(true, false);
+        monitor.Configure(true, false, false);
         ui.Drain();
         if (reads != 0 || monitor.Codex.Summary != "" || !monitor.Codex.Detail.Contains("等待"))
             throw new InvalidOperationException("Query before application launch.");
@@ -103,7 +112,7 @@ internal static class UsageMonitorCheck
         var blocked = new TaskCompletionSource<UsageReading>(TaskCreationOptions.RunContinuationsAsynchronously);
         int count = 0;
         bool running = true;
-        Harness? Find(CancellationToken cancel) => running ? new(20, token => Interlocked.Increment(ref count) switch
+        Harness? Find(CancellationToken cancel) => running ? new(20, "sample.exe", token => Interlocked.Increment(ref count) switch
         {
             1 => blocked.Task,
             2 => Task.FromResult(new UsageReading("current", "ok")),
@@ -113,18 +122,18 @@ internal static class UsageMonitorCheck
             _ => blocked.Task
         }) : null;
 
-        using var monitor = new UsageMonitor(_ => throw new InvalidOperationException("Disabled Codex."), Find, clock);
+        using var monitor = new UsageMonitor(Disabled, Find, Disabled, clock);
         int events = 0;
         monitor.Changed += () =>
         {
             if (monitor.DeepSeek.Summary == "old") throw new InvalidOperationException("Published stale result.");
             events++;
         };
-        monitor.Configure(false, true);
+        monitor.Configure(false, true, false);
         ui.Until(() => Volatile.Read(ref count) == 1);
         monitor.Refresh();
-        monitor.Configure(false, false);
-        monitor.Configure(false, true);
+        monitor.Configure(false, false, false);
+        monitor.Configure(false, true, false);
         if (count != 1 || monitor.DeepSeek.Summary != "") throw new InvalidOperationException("Overlapping query.");
         blocked.SetResult(new("old", "ignored"));
         ui.Drain();
@@ -168,6 +177,40 @@ internal static class UsageMonitorCheck
         if (events != before || monitor.DeepSeek.Summary != "") throw new InvalidOperationException("Update after disposal.");
     }
 
+    private static Harness? Disabled(CancellationToken _) => throw new InvalidOperationException("Disabled feed queried.");
+
+    private static void CheckAntigravity(Ui ui)
+    {
+        var clock = new Clock();
+        int reads = 0;
+        bool running = true;
+        var first = new TaskCompletionSource<UsageReading>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Harness? Find(CancellationToken _) => running ? new(37, "agy.exe", token =>
+        {
+            if (ui.IsCurrent) throw new InvalidOperationException("CLI on UI thread.");
+            return Interlocked.Increment(ref reads) == 1 ? first.Task : Task.FromResult(new UsageReading("fresh","ok"));
+        }) : null;
+        using var monitor = new UsageMonitor(Disabled, Disabled, Find, clock);
+        monitor.Configure(false, false, true);
+        ui.Until(() => Volatile.Read(ref reads)==1);
+        if (monitor.Antigravity.Detail.Length == 0) throw new InvalidOperationException("No immediate state.");
+        first.SetResult(new("balance","ok"));
+        ui.Drain();
+        clock.Elapsed = TimeSpan.FromHours(2);
+        monitor.Poll(false);
+        ui.Drain();
+        if (reads != 1 || monitor.Antigravity.Summary != "balance")
+            throw new InvalidOperationException("Automatic timer re-launched the credits CLI.");
+        monitor.Refresh();
+        ui.Drain();
+        if (reads != 2 || monitor.Antigravity.Summary != "fresh") throw new InvalidOperationException("Stale credits.");
+        running = false;
+        monitor.Poll(false);
+        ui.Drain();
+        if (monitor.Antigravity.Summary.Length > 0) throw new InvalidOperationException("Credits shown after exit.");
+        monitor.Configure(false,false,false);
+    }
+
     private sealed class Clock : TimeProvider
     {
         public TimeSpan Elapsed { get; set; }
@@ -178,7 +221,7 @@ internal static class UsageMonitorCheck
         public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero) + Elapsed;
         public override ITimer CreateTimer(TimerCallback action, object? state, TimeSpan due, TimeSpan period)
         {
-            if (due != TimeSpan.FromSeconds(15)) throw new InvalidOperationException("Query timeout.");
+            if (due != TimeSpan.FromSeconds(15) && due != TimeSpan.FromSeconds(50)) throw new InvalidOperationException("Query timeout.");
             return Latest = base.CreateTimer(action, state, due, period);
         }
     }

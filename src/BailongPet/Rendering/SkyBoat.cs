@@ -10,9 +10,11 @@ internal static class SkyBoat
 {
     // Keep one raster at the current display size for each live rider texture.
     // Only the propeller needs to be drawn again on the next animation tick.
-    private static readonly ConditionalWeakTable<Bitmap, Bitmap> Hulls = new();
+    private sealed record HullImage(Bitmap Image, bool Compact);
+    private static readonly ConditionalWeakTable<Bitmap, HullImage> Hulls = new();
 
-    internal static void Draw(Graphics g, Size size, Bitmap rider, bool left, int phase)
+    internal static void Draw(Graphics g, Size size, Bitmap rider, bool left, int phase, bool compact = false,
+        bool companion = false, float contact = .94f)
     {
         var state = g.Save();
         if (!left)
@@ -24,8 +26,15 @@ internal static class SkyBoat
         g.PixelOffsetMode = PixelOffsetMode.Half;
         g.InterpolationMode = InterpolationMode.NearestNeighbor;
         var bounds = new Rectangle(Point.Empty, size);
-        g.DrawImage(Body(size,rider), bounds, bounds, GraphicsUnit.Pixel);
+        g.DrawImage(Body(size, rider, compact, companion, left, contact), bounds, bounds, GraphicsUnit.Pixel);
         SetSpace(g,size);
+        if (compact)
+        {
+            // Keep the axle on the shorter transom as the blades turn.
+            g.TranslateTransform(508, 445);
+            g.ScaleTransform(.6f, .6f);
+            g.TranslateTransform(-536, -480);
+        }
         using var boat = new Painter(g);
         boat.Propeller(phase);
         g.Restore(state);
@@ -39,23 +48,24 @@ internal static class SkyBoat
         g.SmoothingMode = SmoothingMode.AntiAlias;
     }
 
-    private static Bitmap Body(Size size, Bitmap rider)
+    private static Bitmap Body(Size size, Bitmap rider, bool compact, bool companion, bool left, float contact)
     {
-        if (Hulls.TryGetValue(rider, out var body))
+        if (Hulls.TryGetValue(rider, out var cached))
         {
-            if (body.Size == size) return body;
+            if (cached.Image.Size == size && cached.Compact == compact) return cached.Image;
             Hulls.Remove(rider);
-            body.Dispose();
+            cached.Image.Dispose();
         }
-        body = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+        var body = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(body);
         SetSpace(g,size);
         g.PixelOffsetMode = PixelOffsetMode.Half;
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         using var boat = new Painter(g);
-        boat.Cabin(rider);
-        boat.Hull();
-        Hulls.Add(rider, body);
+        boat.Cabin(rider, compact, companion, left, contact);
+        if (compact) boat.Skiff();
+        else boat.Hull();
+        Hulls.Add(rider, new HullImage(body, compact));
         return body;
     }
 
@@ -118,12 +128,44 @@ internal static class SkyBoat
             Fill(color,line);
         }
 
-        internal void Cabin(Bitmap rider)
+        internal void Cabin(Bitmap rider, bool compact, bool companion, bool left, float contact)
         {
-            Move(78,403); Curve(170,367,351,380,432,354);
-            Curve(467,334,494,347,488,397); To(473,460); To(103,465);
+            Move(compact ? 121 : 78,403); Curve(170,367,351,380,432,354);
+            Curve(467,334,494,347,488,397); To(473,460); To(compact ? 154 : 103,compact ? 438 : 465);
             Fill(0x655278,4);
 
+            if (companion)
+            {
+                float scale = Math.Min(396f / rider.Width, 428f / rider.Height);
+                float w = rider.Width * scale, h = rider.Height * scale;
+                var state = g.Save();
+                if (!left)
+                {
+                    // Cancel the hull mirror so the rider keeps her hair clip and eye colors.
+                    g.TranslateTransform(576, 0);
+                    g.ScaleTransform(-1, 1);
+                }
+                g.DrawImage(rider, new RectangleF(288 - w / 2, 438 - (.06f + contact) * h, w, h),
+                    new RectangleF(0, 0, rider.Width, rider.Height), GraphicsUnit.Pixel);
+                g.Restore(state);
+            }
+            else Dragon(rider, compact);
+
+            if (compact)
+            {
+                // Scale the windshield around the steering grip, not the rider.
+                var wheel = g.Save();
+                g.TranslateTransform(174, 401);
+                g.ScaleTransform(.66f, .66f);
+                g.TranslateTransform(-174, -401);
+                Windshield();
+                g.Restore(wheel);
+            }
+            else Windshield();
+        }
+
+        private void Dragon(Bitmap rider, bool compact)
+        {
             // Let the outer locks stream past the straight edge of the corner pose.
             Move(453,142); Curve(487,149,482,200,504,214);
             Curve(522,226,537,220,547,248); Curve(538,239,528,240,523,240);
@@ -131,8 +173,12 @@ internal static class SkyBoat
             Curve(530,294,510,327,475,334); To(426,290);
             Shade(0xf3e1ff,0xb894d1,140,336,2.6f);
             // Leave the entire head, cloud and sleeve visible above the coaming.
+            var seat = g.Save();
+            // The seated skirt extends below the shortened bow.
+            if (compact) g.ExcludeClip(new Rectangle(0,404,136,40));
             g.DrawImage(rider, new RectangleF(-40,23,518,415),
                 new RectangleF(0,0,rider.Width,rider.Height * (415f / 518)), GraphicsUnit.Pixel);
+            g.Restore(seat);
             Move(472,156); Curve(482,183,481,201,493,216);
             Curve(500,224,506,233,509,244); To(465,244);
             Curve(456,227,477,210,468,180); Curve(466,170,467,160,472,156);
@@ -164,7 +210,10 @@ internal static class SkyBoat
             Curve(472,308,493,310,497,331); Curve(501,374,496,410,478,442);
             Fill(0x9370b2,4);
             Move(477,325); Curve(491,320,490,357,481,378); Stroke(5,0xebd9fc);
+        }
 
+        private void Windshield()
+        {
             // Bow windshield, its polished rim and two reflected sky bands.
             Move(44,400); Curve(60,363,90,327,126,312);
             Curve(133,309,141,313,143,320); Curve(146,352,154,389,175,414);
@@ -178,6 +227,38 @@ internal static class SkyBoat
             Move(145,404); To(171,391); Stroke(9);
             Move(157,374); Curve(172,386,180,399,184,417); Stroke(14);
             Move(157,374); Curve(172,386,180,399,184,417); Stroke(7,0xd6b8ed);
+        }
+
+        internal void Skiff()
+        {
+            // A shallow shell wraps the bottom of the seated pose and leaves the sleeves visible.
+            Move(77,379); Curve(133,381,167,403,221,416);
+            Curve(297,435,397,418,446,392); Curve(481,374,504,384,499,415);
+            Curve(487,483,448,510,381,510); To(233,510);
+            Curve(155,510,92,454,71,388); Curve(69,383,71,379,77,379);
+            Shade(0xfffbff,0xc8ade4,376,514,4.5f);
+
+            Move(119,463); Curve(206,491,367,505,479,466);
+            Curve(463,495,430,510,381,510); To(233,510);
+            Curve(183,510,145,489,119,463);
+            Shade(0xa075d0,0x543783,458,512,3);
+            Move(149,478); Curve(207,502,333,505,401,490); Stroke(3,0xdca6ef);
+
+            Move(78,396); Curve(145,403,202,446,292,443);
+            Curve(400,440,439,403,499,404); To(497,420);
+            Curve(442,418,394,460,285,460); Curve(197,461,146,419,85,414);
+            Fill(0x8558b0,2.7f);
+            Move(94,405); Curve(152,416,217,458,308,450); Stroke(3.6f,0xf5c7ee);
+            Move(92,386); Curve(170,398,218,441,313,428); Stroke(3.2f,Pearl);
+            Move(130,444); Curve(154,453,191,466,215,469); Stroke(4,Pearl);
+            for (int i = 0; i < 2; i++)
+            {
+                float x = 382 + i*43, y = 460 - i*11;
+                Oval(x,y,16,15,0xffedc3,3);
+                Oval(x,y,11,10,0x5e89bc,2);
+                Oval(x+1,y+3,8,5,0x8ce1f1);
+                Oval(x-3,y-3,3,3,Pearl);
+            }
         }
 
         internal void Hull()

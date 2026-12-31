@@ -4,6 +4,26 @@ internal static class IdleCheck
 {
     public static void Run()
     {
+        var schedule = new ActivitySchedule(new Random(7));
+        var prefs = new Preferences { Wander = true, AutoTour = true, Quiet = false };
+        schedule.Reset(0);
+        if (schedule.Next(200_000,prefs) != Automatic.Tour)
+            throw new InvalidOperationException("Overdue travel was lost.");
+        schedule.Interact(200_000);
+        if (schedule.Next(200_001,prefs) != Automatic.None)
+            throw new InvalidOperationException("Pending travel preempted a hand-picked action.");
+        prefs.Quiet = true;
+        if (schedule.Next(600_000,prefs) != Automatic.None)
+            throw new InvalidOperationException("A quiet pet started a new automatic action.");
+        prefs.Quiet = false;
+        schedule.Reset(600_000);
+        if (schedule.Next(600_001,prefs) != Automatic.None)
+            throw new InvalidOperationException("Showing a hidden window replayed old timers.");
+        prefs.AutoTour = false;
+        if (schedule.Next(690_000,prefs) != Automatic.Walk)
+            throw new InvalidOperationException("Walking did not resume.");
+        if (schedule.Next(690_001,prefs) != Automatic.None)
+            throw new InvalidOperationException("A walk immediately chained another overdue activity.");
         var idle = new IdleRepertoire(new Random(31));
         var motion = new Motion();
         long now = 0;

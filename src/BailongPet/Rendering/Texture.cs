@@ -10,7 +10,8 @@ internal sealed class Texture : IDisposable
     internal readonly string Name;
     private readonly int[] index = new int[9];
     private readonly Bitmap?[] frames = new Bitmap?[4];
-    private float currentScale;
+    internal int Width => index[0];
+    internal int Height => index[1];
 
     internal Texture(string name)
     {
@@ -20,18 +21,10 @@ internal sealed class Texture : IDisposable
         if (index[4] != 36 || index[8] != stream.Length) throw new InvalidDataException(name);
     }
 
-    internal Bitmap Bitmap => AtScale(1);
-    internal Bitmap AtScale(float scale)
-    {
-        if (currentScale != scale)
-        {
-            Evict();
-            currentScale = scale;
-        }
-        return frames[0] ??= DecodeTile(0,index[0],index[1],scale);
-    }
+    internal Bitmap AtScale(float scale) => Tile(0,Width,Height,scale);
+    internal Bitmap Quadrant(int indexOfTile, float scale) => Tile(indexOfTile,index[2],index[3],scale);
 
-    internal void Paint(Graphics g, RectangleF target, Rectangle source)
+    internal void Paint(Graphics g, RectangleF target, Rectangle source, float transform = 1)
     {
         int col = source.X >= index[2] ? 1 : 0;
         int row = source.Y >= index[3] ? 1 : 0;
@@ -39,17 +32,31 @@ internal sealed class Texture : IDisposable
         int w = col==0 ? index[2] : index[0]-index[2];
         int h = row==0 ? index[3] : index[1]-index[3];
         source.Offset(-col*index[2],-row*index[3]);
-        var bitmap = frames[tile] ??= DecodeTile(tile,w,h,1);
-        g.DrawImage(bitmap,target,source,GraphicsUnit.Pixel);
+        // Decode only the visible cell at a little above display resolution. The
+        // buckets keep a one-pixel rounding change from decoding the same cell again.
+        float ratio = transform * Math.Max(target.Width / source.Width, target.Height / source.Height);
+        float scale = Math.Min(1f, MathF.Ceiling(ratio * 9) / 8);
+        var bitmap = Tile(tile,w,h,scale);
+        float sx = (float)bitmap.Width / w, sy = (float)bitmap.Height / h;
+        var region = new RectangleF(source.X * sx, source.Y * sy, source.Width * sx, source.Height * sy);
+        g.DrawImage(bitmap, target, region, GraphicsUnit.Pixel);
     }
 
-    private unsafe Bitmap DecodeTile(int tile,int width,int height,float scale)
+    private Bitmap Tile(int tile, int width, int height, float scale)
+    {
+        int w = (int)MathF.Round(width * scale), h = (int)MathF.Round(height * scale);
+        ref var cached = ref frames[tile];
+        if (cached != null && cached.Width == w && cached.Height == h) return cached;
+        var decoded = DecodeTile(tile,w,h);
+        cached?.Dispose();
+        return cached = decoded;
+    }
+
+    private unsafe Bitmap DecodeTile(int tile,int w,int h)
     {
         using var stream = (UnmanagedMemoryStream)Layer.Asset(Name + ".sprite");
         stream.Position = index[4+tile];
         nuint length = (nuint)(index[5+tile]-index[4+tile]);
-        int w = (int)Math.Round(width * scale);
-        int h = (int)Math.Round(height * scale);
         var bitmap = new Bitmap(w,h,PixelFormat.Format32bppPArgb);
         var map = bitmap.LockBits(new Rectangle(0,0,w,h), ImageLockMode.WriteOnly, bitmap.PixelFormat);
         int status;

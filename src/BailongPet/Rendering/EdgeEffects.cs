@@ -6,9 +6,32 @@ namespace BailongPet;
 internal sealed class Scenery : PassThroughSurface
 {
     private readonly DibSurface buffer = new();
+    private (bool Compact, int Step)? cloud;
+
+    internal void Support(Form owner, Rectangle area, float growth, bool compact)
+    {
+        int step = (int)MathF.Round(growth * 24);
+        if (step == 0) { ResetSurface(); return; }
+        var strip = Cloud.Bounds(owner.Bounds, area, compact);
+        if (cloud == (compact, step) && Size == strip.Size)
+        {
+            if (Location != strip.Location) Location = strip.Location;
+            return;
+        }
+        PaintAt(owner, strip, g => Cloud.Draw(g, strip.Size, step / 24f, compact));
+        cloud = (compact, step);
+    }
+
+    internal void ResetSurface()
+    {
+        cloud = null;
+        if (Visible) Hide();
+        buffer.Release();
+    }
 
     public void PaintAt(Form owner, Rectangle strip, Action<Graphics> paint)
     {
+        cloud = null;
         using (var g = Graphics.FromImage(buffer.Prepare(strip.Size)))
         {
             g.Clear(Color.Transparent);
@@ -16,10 +39,10 @@ internal sealed class Scenery : PassThroughSurface
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             paint(g);
         }
-        if (TopMost != owner.TopMost) TopMost = owner.TopMost;
-        if (Bounds != strip) Bounds = strip;
+        if (Size != strip.Size) Size = strip.Size;
         buffer.Present(Handle, strip.Location, strip.Size, Point.Empty);
-        if (!Visible) Show(owner);
+        PresentedAt(strip.Location);
+        LayerPosition.ShowOwned(this, owner);
     }
 
     protected override void Dispose(bool disposing)
@@ -31,32 +54,45 @@ internal sealed class Scenery : PassThroughSurface
 
 internal static class Zipline
 {
-    internal static Rectangle Bounds(Rectangle area, Size pet) =>
-        new(area.X, area.Y, area.Width, (int)Math.Ceiling(pet.Height * .21f));
+    private const float HandleY = 64, MaxBend = 19, Outline = 11;
 
-    internal static void Draw(Graphics g, Rectangle area, Rectangle pet)
+    // One strip for all three crossings, including a release below the roof.
+    // Bound the Bézier controls, round caps and antialiasing fringe as well.
+    internal static Rectangle Bounds(Rectangle area, int petWidth, int maxDrop)
+    {
+        float scale = Layer.RideScale(petWidth);
+        float reach = (HandleY + MaxBend) * scale + Outline * .5f * Math.Max(.34f, scale);
+        return new(area.X, area.Y, area.Width, maxDrop + (int)MathF.Ceiling(reach) + 1);
+    }
+
+    internal static void Draw(Graphics g, Rectangle area, Rectangle pet, (float start, float end)? handle = null)
     {
         float scale = Layer.RideScale(pet.Width);
-        float cx = pet.Left - area.Left + pet.Width * .5f;
-        float y = pet.Top - area.Top + 64 * scale;
+        float origin = pet.Left - area.Left;
+        var (start, endX) = handle ?? (pet.Width * .5f - 85 * scale, pet.Width * .5f + 85 * scale);
+        float y = pet.Top - area.Top + HandleY * scale;
         float end = 15 * scale;
         float weight = Math.Max(.34f, scale);
         using var cable = new GraphicsPath();
-        Span(0, end, cx - 85 * scale, y);
+        Span(0, end, origin + start, y);
         cable.StartFigure();
-        Span(cx + 85 * scale, y, area.Width, end);
+        Span(origin + endX, y, area.Width, end);
         void Span(float a, float ay, float b, float by)
         {
-            float sag = Math.Min(19 * scale, (b - a) * .026f);
+            float sag = Math.Min(MaxBend * scale, (b - a) * .026f);
             cable.AddBezier(a, ay, a + (b-a)/3, (2*ay+by)/3+sag,
                 b - (b-a)/3, (ay+2*by)/3+sag, b, by);
         }
-        using var edge = new Pen(Color.FromArgb(62, 46, 83), 11f * weight) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        using var cord = new Pen(Color.FromArgb(199, 179, 224), 7f * weight);
-        using var glint = new Pen(Color.FromArgb(255, 249, 255), 4.3f * weight) { DashPattern = [1.55f, 1.05f], DashCap = DashCap.Round };
-        g.DrawPath(edge, cable);
-        g.DrawPath(cord, cable);
-        g.DrawPath(glint, cable);
+        Pen Stroke(Color color, float thickness) => new(color, thickness * weight);
+        using var edge = Stroke(Color.FromArgb(62,46,83), Outline);
+        edge.StartCap = edge.EndCap = LineCap.Round;
+        using var cord = Stroke(Color.FromArgb(199,179,224),7f);
+        using var glint = Stroke(Color.FromArgb(255,249,255),4.3f);
+        glint.DashPattern = [1.55f,1.05f];
+        glint.DashCap = DashCap.Round;
+        g.DrawPath(edge,cable);
+        g.DrawPath(cord,cable);
+        g.DrawPath(glint,cable);
     }
 }
 
@@ -72,6 +108,23 @@ internal sealed class FlowerTrail(Random random) : IDisposable
     private float scale;
     public Rectangle Bounds { get; private set; }
     public int Count => plants.Count;
+
+    // Group edges into 128 px intervals so a moving foot rarely resizes the DIB.
+    internal Rectangle VisibleBounds
+    {
+        get
+        {
+            float left = plants[0].X, right = left;
+            foreach (var plant in plants)
+            {
+                left = Math.Min(left, plant.X);
+                right = Math.Max(right, plant.X);
+            }
+            int start = Math.Max(0, (int)MathF.Floor((left - 28 * scale) / 128) * 128);
+            int end = Math.Min(Bounds.Width, (int)MathF.Ceiling((right + 28 * scale) / 128) * 128);
+            return new Rectangle(Bounds.Left + start, Bounds.Top, end - start, Bounds.Height);
+        }
+    }
 
     public void Clear()
     {

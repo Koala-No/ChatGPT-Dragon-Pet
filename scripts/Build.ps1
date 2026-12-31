@@ -20,7 +20,6 @@ function Find-BailongDevCmd {
         $common7 = Split-Path -Parent (Split-Path -Parent $ide.Trim('"'))
         return Join-Path $common7 'Tools\VsDevCmd.bat'
     }
-    throw '请安装 Visual Studio 的“使用 C++ 的桌面开发”工作负载，或从 x64 Native Tools 命令行运行。'
 }
 
 # Run from the repository root so dotnet resolves the SDK using global.json.
@@ -34,15 +33,14 @@ try {
 
     $publish = @('publish', 'src/BailongPet/BailongPet.csproj', '-c', 'Release', '-o', 'artifacts/publish/win-x64')
     $cl = Get-Command cl.exe -CommandType Application -ErrorAction SilentlyContinue
-    if ($cl -and ($env:VSCMD_ARG_TGT_ARCH -eq 'x64' -or $cl.Source -match '\\x64\\cl\.exe$')) {
-        & dotnet.exe @publish
-    } else {
-        $setup = Find-BailongDevCmd
-        if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) {
-            throw '请在 Visual Studio Installer 中添加 MSVC x64 工具和 Windows SDK。'
-        }
+    $ready = $cl -and ($env:VSCMD_ARG_TGT_ARCH -eq 'x64' -or $cl.Source -match '\\x64\\cl\.exe$')
+    $setup = if (-not $ready) { Find-BailongDevCmd }
+    if ($setup -and (Test-Path -LiteralPath $setup -PathType Leaf)) {
         # Initialize MSVC only inside the child shell, retaining its PATH and SDK settings for Cargo.
         & $env:ComSpec /d /s /c ('call "{0}" -arch=x64 -host_arch=x64 -no_logo && dotnet.exe {1}' -f $setup, ($publish -join ' '))
+    } else {
+        # PackSprites owns the native dependency graph, including incremental builds.
+        & dotnet.exe @publish
     }
     if ($LASTEXITCODE -ne 0) { throw "发布失败，退出码 $LASTEXITCODE。" }
     if ($Package) { & (Join-Path $PSScriptRoot 'Package.ps1') }

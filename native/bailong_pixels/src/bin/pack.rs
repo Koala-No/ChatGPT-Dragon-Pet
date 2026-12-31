@@ -19,7 +19,7 @@ fn pack(input: &Path, output: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // requested tile. Off-centre gutters follow the original ink boundaries.
     let (cut_x, cut_y) = match input.file_stem().unwrap().to_str().unwrap() {
         "master" | "seated" | "seatedWave" | "seatedWaveOut" | "cornerLeft" | "cornerRight"
-        | "climbCore" | "climbFlinch" | "climbDetails" => (w, h),
+        | "perchLeft" | "perchRight" | "climbCore" | "climbFlinch" | "climbDetails" => (w, h),
         "blink" => (w / 2, h),
         "masterPlay" => (580, h / 2),
         "trailWalk" => (w / 2, 624),

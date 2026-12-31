@@ -5,6 +5,65 @@ using BailongPet;
 
 internal static class SubmenuCheck
 {
+    [DllImport("user32.dll")] private static extern int GetMenuItemCount(nint menu);
+    [DllImport("user32.dll")] private static extern uint GetMenuState(nint menu, uint item, uint flags);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    private static extern int GetMenuString(nint menu, uint item, System.Text.StringBuilder buffer, int size, uint flags);
+
+    public static void Stickers(string folder)
+    {
+        StartupCheck.StickerCommands();
+        string data = Path.Combine(folder, Path.GetRandomFileName(), "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(data)!);
+        File.WriteAllText(data, """{"Fps":120,"Original":true,"Naiwa":{"Folded":true},"Nailoong":{"Pinned":false},"SkinSource":"Nailoong"}""");
+        var prefs = Preferences.Load(data);
+        if (!prefs.Xiaoyun.Folded || prefs.Xiaoxing.Pinned || prefs.SkinSource != SkinSource.FollowCharacter ||
+            prefs.Skin != prefs.DesktopSkin) throw new InvalidOperationException("旧版贴纸与皮肤设置迁移失败。");
+        prefs.Xiaoxing.Pinned = true;
+        if (prefs.Xiaoyun.Enabled || prefs.Xiaoxing.Enabled) throw new InvalidOperationException("升级不应自行打开贴纸。");
+        prefs.Character = Character.Lanxi;
+        prefs.Xiaoyun.Enabled = true;
+        prefs.Xiaoyun.Folded = true;
+        prefs.Xiaoyun.Pinned = false;
+        prefs.Xiaoyun.Feet = new Point(-245, 816);
+        prefs.Save(data);
+        prefs = Preferences.Load(data);
+        if (prefs.Xiaoyun is not { Enabled: true, Pinned: false, Folded: true, Feet: { X: -245, Y: 816 } } ||
+            prefs.Xiaoxing.Enabled || !prefs.Xiaoxing.Pinned || prefs.Fps != 120)
+            throw new InvalidOperationException("贴纸设置未独立保存。");
+        using var menu = new ShellPopup(96);
+        var character = menu.Submenu(menu.Root, "切换角色", checks: true);
+        menu.AddCharacters(character, prefs, _ => throw new InvalidOperationException(), _ => throw new InvalidOperationException());
+        int baseCount = GetMenuItemCount(character);
+        menu.AddStickers(character, prefs, _ => throw new InvalidOperationException());
+        if (GetMenuItemCount(character) != baseCount + 3) throw new InvalidOperationException("贴纸或分隔线数量错误。");
+        string Label(int offset)
+        {
+            var text = new System.Text.StringBuilder(32);
+            GetMenuString(character, (uint)(baseCount + offset), text, text.Capacity, 0x400);
+            return text.ToString();
+        }
+        bool Checked(int offset) => (GetMenuState(character, (uint)(baseCount + offset), 0x400) & 8) != 0;
+        if (Label(0) != "" || Label(1) != "小云贴纸" || Label(2) != "小星贴纸" || !Checked(1) || Checked(2) ||
+            prefs.Character != Character.Lanxi || !prefs.Original)
+            throw new InvalidOperationException("贴纸入口顺序或原角色选择发生变化。");
+
+        var area = new Rectangle(-1920, -100, 1920, 1000);
+        var screen = new Perch(area, area, 144);
+        using var surface = new DibSurface();
+        var cloud = StickerWindow.Draw(StickerId.Xiaoyun, new(), screen, StickerWindow.InitialFeet(StickerId.Xiaoyun, area), surface);
+        if (surface.Crown is not (>= 0 and <= 2)) throw new InvalidOperationException("小云顶部透明留白过大。");
+        var star = StickerWindow.Draw(StickerId.Xiaoxing, new() { SizeDip = 288 }, screen,
+            StickerWindow.InitialFeet(StickerId.Xiaoxing, area), surface);
+        var folded = StickerWindow.Draw(StickerId.Xiaoyun, new() { SizeDip = 128, Folded = true }, screen,
+            new Point(area.Left, area.Bottom + 64), surface);
+        if (cloud.IntersectsWith(star) || Math.Max(cloud.Width, cloud.Height) != 294 || Math.Max(star.Width, star.Height) != 432 || Math.Max(folded.Width, folded.Height) != 192 ||
+            !area.Contains(cloud) || !area.Contains(star) || folded.Left != area.Left || folded.Bottom != area.Bottom ||
+            surface.Crown is not (>= 0 and <= 2))
+            throw new InvalidOperationException($"贴纸尺寸、透明裁切或工作区错误。{cloud} {star} {folded}");
+        Console.WriteLine($"Menu checks, legacy preferences, independent layers and negative display passed. {cloud.Size} {star.Size} {folded.Size}");
+    }
+
     public static void Run(string folder)
     {
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);

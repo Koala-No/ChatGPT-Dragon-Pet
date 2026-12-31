@@ -6,30 +6,35 @@ namespace BailongPet;
 internal static class Balloon
 {
     // Coordinates in the 288px pet's frame, relative to the centre of the pearl.
-    private const float Radius = 49, Crown = 57, Tether = 133;
+    private const float Radius = 49, Crown = 57;
     private static readonly Color Ink = Color.FromArgb(55, 36, 76);
     private static readonly Bitmap Pearl = PaintPearl();
 
-    internal static int Rise(int petWidth) => (int)MathF.Round(petWidth * ((Crown + Tether) / 288));
+    private readonly record struct Rig(Rectangle Box, float Scale, float Drift, float Tether);
 
-    private static float Drift(bool left, float time) =>
-        (left ? 1 : -1) * (17 + 9 * MathF.Sin(time * 1.36f) + 2.5f * MathF.Sin(time * 2.4f));
-
-    internal static Rectangle Bounds(Point knot, int petWidth, bool left, float time)
+    private static Rig Layout(Point knot, int petWidth, bool left, float time, bool compact)
     {
-        int rise = Rise(petWidth);
-        float scale = rise / (Crown + Tether);
+        // In compact mode the crown fits below the ceiling even at the top of the
+        // ascent. The short tether angles away from the face on either side.
+        float tether = compact ? 85 : 133;
+        float diameterScale = compact ? .62f : 1;
+        int rise = (int)MathF.Round(petWidth * ((Crown + tether) * diameterScale / 288));
+        float scale = rise / (Crown + tether);
+        float drift = (left ? 1 : -1) * ((compact ? 32 : 17) + 9 * MathF.Sin(time * 1.36f)
+            + 2.5f * MathF.Sin(time * 2.4f));
         int half = (int)MathF.Ceiling(Radius * scale) + 2;
-        int offset = (int)MathF.Round(Drift(left, time) * scale);
-        return new Rectangle(knot.X + offset - half, knot.Y - rise, 2 * half + 1, rise + 1);
+        int offset = (int)MathF.Round(drift * scale);
+        return new(new Rectangle(knot.X + offset - half, knot.Y - rise, 2 * half + 1, rise + 1),
+            scale, drift, tether);
     }
 
-    internal static void Draw(Graphics g, int petWidth, bool left, float time)
+    internal static Rectangle Bounds(Point knot, int petWidth, bool left, float time, bool compact = false) =>
+        Layout(knot, petWidth, left, time, compact).Box;
+
+    internal static void Draw(Graphics g, int petWidth, bool left, float time, bool compact = false)
     {
-        var local = Bounds(Point.Empty, petWidth, left, time);
-        float scale = -local.Y / (Crown + Tether);
-        float drift = Drift(left, time);
-        float reach = float.Hypot(drift, Tether);
+        var (local, scale, drift, tether) = Layout(Point.Empty, petWidth, left, time, compact);
+        float reach = float.Hypot(drift, tether);
         var state = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -37,15 +42,16 @@ internal static class Balloon
         // Rotate about the grip, retaining the subpixel part of the window displacement.
         g.TranslateTransform(.5f - local.X, .5f - local.Y);
         g.ScaleTransform(scale, scale);
-        g.RotateTransform(MathF.Atan2(drift, Tether) * (180 / MathF.PI));
+        g.RotateTransform(MathF.Atan2(drift, tether) * (180 / MathF.PI));
         g.TranslateTransform(0, -reach);
 
         float breeze = MathF.Sin(time * 2.9f);
         float bow = breeze * 5 - drift * .17f;
         using var edge = new Pen(Ink, 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         using var silk = new Pen(Color.FromArgb(255, 238, 255), 1.1f) { EndCap = LineCap.Round };
-        g.DrawBezier(edge, 0, 52, bow, 81, -bow * .55f, reach - 24, 0, reach);
-        g.DrawBezier(silk, 0, 52, bow, 81, -bow * .55f, reach - 24, 0, reach);
+        float top = compact ? 65 : 81, bottom = reach - (compact ? 11 : 24);
+        g.DrawBezier(edge, 0, 52, bow, top, -bow * .55f, bottom, 0, reach);
+        g.DrawBezier(silk, 0, 52, bow, top, -bow * .55f, bottom, 0, reach);
 
         edge.Width = 1.35f;
         edge.LineJoin = LineJoin.Round;

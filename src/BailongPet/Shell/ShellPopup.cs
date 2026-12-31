@@ -54,6 +54,22 @@ internal sealed class ShellPopup(int dpi) : IDisposable
         if (!SetMenuItemInfoW(menu,(uint)commands.Count,false,ref item)) throw new Win32Exception();
     }
 
+    public void AddCharacters(nint menu, Preferences prefs, Action<Character> select, Action<bool> setOriginal)
+    {
+        foreach (var profile in CharacterProfile.All)
+            Add(menu, profile.Caption, () => select(profile.Id), profile.Id == prefs.Character);
+        Separator(menu);
+        Add(menu, "Q 版", () => setOriginal(false), !prefs.Original);
+        Add(menu, "原画比例", () => setOriginal(true), prefs.Original);
+    }
+
+    public void AddStickers(nint menu, Preferences prefs, Action<StickerId> toggle)
+    {
+        Separator(menu);
+        Add(menu, "小云贴纸", () => toggle(StickerId.Xiaoyun), prefs.Xiaoyun.Enabled);
+        Add(menu, "小星贴纸", () => toggle(StickerId.Xiaoxing), prefs.Xiaoxing.Enabled);
+    }
+
     public nint Submenu(nint parent, string label, bool checks = false)
     {
         nint child = NewMenu();

@@ -1,110 +1,134 @@
 <p align="center">
-  <img src="assets/readme/hero.gif" width="100%" alt="白龙娘坐在任务栏上，抱住小云，裙摆两边陆续开出花来">
+  <img src="assets/readme/hero.gif" width="100%" alt="星眠坐在任务栏上，怀里抱着小云，裙摆两边开出小花">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/latest/download/BailongPet-Setup-win-x64.exe"><strong>下载 EXE 安装包</strong></a> ·
+  <a href="https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/download/v1.8.0/BailongPet-Setup-win-x64.exe"><strong>下载白龙娘 v1.8.0 · Windows x64</strong></a> ·
+  <a href="https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/tag/v1.8.0">发行说明与校验文件</a> ·
   <a href="https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe">.NET 10 桌面运行时</a><br>
-  <a href="assets/readme/trailer.mp4"><strong>宣传片</strong></a> ·
+  <a href="assets/readme/trailer.mp4">宣传片</a> ·
   <a href="assets/readme/lap.mp4">完整绕屏</a> ·
   <a href="assets/readme/flight.mp4">气球飞艇</a> ·
-  <a href="docs/character-prompts.md">换角提示词</a>
+  <a href="docs/云上小站.md">云上小站使用手册</a>
 </p>
 
 # 白龙娘
 
-住在 Windows 任务栏上的 Q 版 ChatGPT 龙娘。她带着一朵小云，走过的地方会冒出花草。把她拖到屏幕角落，她就侧过身，倚着屏幕边坐下。
+把星眠拖到任务栏上沿，她会抱着小云坐下。再往角落挪一点，她就倚着屏幕侧坐，一只脚踩在边沿，另一只脚自然垂下。等她去散步，身后还会开出一串小花。
 
-![白龙娘在任务栏左端、中央和右端的三种坐姿](assets/readme/perch.png)
+**v1.8.0** 把星眠、澜汐、琉光和豆芽接到了同一扇窗前。右键桌宠，打开「云上小站」，给四位伙伴拍张合影，或者挑个安静的下午，拆一封她们寄来的信。
 
-## 接她到桌面
+## 云上小站
 
-适用于 **Windows 11 x64**。
+在「留影」选「星海邮局」，点一下窗外的夜空。等烟花绽开，点「存动图」，就能把它存成一张循环播放的明信片。点「合影」，四位伙伴就都坐上窗台了。拖一拖，给她们换个座，再写一句寄语。
 
-1. 下载并双击 [白龙娘安装程序（EXE）](https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/latest/download/BailongPet-Setup-win-x64.exe)。
-2. 如果提示缺少运行时，安装微软的 [.NET 10 桌面运行时 x64](https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe)，回到安装窗口点「重试」。也可以在[微软下载页](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)选择 **.NET Desktop Runtime → Windows → x64**。
-3. 拖住她放到任务栏上沿，松手。想让她站起来，往上拖一点就行。
+[![星海邮局窗台上的星眠和一朵烟花](assets/readme/station.png)](docs/云上小站.md#留一张明信片)
 
-安装完成后她会自动出现，桌面和开始菜单里都会多一个「白龙娘」快捷方式。点一下托盘图标可以隐藏或叫回她，右键角色或托盘图标能打开菜单。只有设置窗口会出现在任务栏上。
+在星海邮局选中星眠，点照片右下角的邮戳，就能读到她的《落款》。信纸上多了一滴墨，她索性添了两只角，画成一条小龙。
 
-[发布页](https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/latest)也提供 ZIP 和 SHA-256 校验文件。使用 ZIP 安装时，完整解压后双击 **安装.cmd**。两种安装方式都保留已有设置。
+四站共 **16 封回信**，都能离线读。喜欢哪封就收藏起来。点「保存折页」，把存下来的图单面打印，沿虚线对折，照片和信就各占一面了。
 
-## 和她玩一会儿
+<details>
+<summary>拆开星眠从海风车站寄来的《歪了几行》</summary>
 
-安静待着时，她会偶尔动动耳朵、伸个懒腰，或者抱着小云打盹。坐在任务栏和靠在角落时，她会保持原来的坐姿，接连两次的小动作各有不同。
+[![星眠在信里解释最后几行字为什么写歪了](assets/readme/station-reply.png)](docs/云上小站.md#翻开回信册)
+
+</details>
+
+想让照片留在桌面，点「桌面相框」。在「回信册」点「星轨列车」，四季星轨号就停在桌面上。点车头放星星，双击车窗，读读窗边那位伙伴的信。
+
+<p align="center">
+  <img src="assets/readme/star-train.webp" width="640" alt="豆芽、澜汐、琉光和星眠坐在四季星轨号的窗边，小云开着车穿过夜空。">
+  <br><em>四位乘客，怎么会有第五张车票？</em>
+</p>
+
+开始专注后，相框或列车上的时钟会换成倒计时。小云把新信悄悄收好，等你忙完再提醒。时间到了，给明信片盖一枚邮戳，记下这次专注了多久。
+
+[把原图拖回来接着改](docs/云上小站.md#把原图拖回来接着改) · [让构建或训练任务给你捎信](docs/云上小站.md#小云捎信) · [记住上次写到哪儿](docs/云上小站.md#记住写到哪儿)
+
+## 安装与更新
+
+1. 在 Windows x64 上运行 [BailongPet-Setup-win-x64.exe](https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/download/v1.8.0/BailongPet-Setup-win-x64.exe)。
+2. 如果提示缺少运行时，安装微软的 [.NET 10 桌面运行时 x64](https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe)，回到安装窗口点「重试」。
+3. 安装完成后桌宠会自动出现。以后可以从桌面或开始菜单的「白龙娘」快捷方式启动。单击托盘图标让她隐藏或回来，右键打开菜单。
+
+[发布页](https://github.com/Koala-No/ChatGPT-Dragon-Pet/releases/tag/v1.8.0)也提供 `BailongPet-1.8.0-win-x64.zip` 和两种安装包各自的 `.sha256` 文件。使用 ZIP 时，请完整解压后双击「安装.cmd」。可以在下载目录打开 PowerShell，运行 `Get-FileHash .\BailongPet-Setup-win-x64.exe -Algorithm SHA256`，把结果与对应校验文件中的摘要比较。校验 ZIP 时换成 ZIP 文件名。
+
+**从旧版升级**，先保存手头的明信片，再直接运行新版安装程序。使用同一 Windows 账户覆盖安装会保留设置。v1.5.0 的更新器有 128 MiB 的大小限制，请直接从发布页下载新版 EXE。
+
+主程序位于 `%LOCALAPPDATA%\Programs\BailongPet\BailongPet.exe`，偏好保存在 `%LOCALAPPDATA%\BailongPet\settings.json`。卸载会移除偏好，需要保留时请先备份。
+
+## 四位伙伴，两种比例
+
+右键桌宠，打开「切换角色」，选择伙伴和比例。从上到下依次是白龙娘星眠、小鲸娘澜汐、小猫娘琉光和豆包豆芽。左边是 Q 版，右边是原画比例。
+
+<p align="center">
+  <a href="assets/readme/seats.png"><img src="assets/readme/seats.png" width="49%" alt="四位伙伴的 Q 版左靠、正坐和右靠姿势"></a>
+  <a href="assets/readme/originals.png"><img src="assets/readme/originals.png" width="49%" alt="四位伙伴原画比例的左靠、正坐和右靠姿势"></a>
+</p>
+
+右键选「查看 8K 立绘」可单独查看当前角色的大图。星眠的 Q 版立绘为 5120 × 7680，其余七张按各自原图等比放大。桌面动画使用独立的小尺寸动作帧。
+
+「切换角色」里还有「小云贴纸」和「小星贴纸」。拖动可以换位置，右键可以调整大小、置顶或关闭。贴纸可以和动画角色一起留在桌面。
 
 | 试试这样做 | 她的反应 |
 | --- | --- |
-| 摸摸龙角，再戳一下脸颊 | 护住龙角、鼓脸，连点和长按还有别的表情 |
-| 点她手边的小云 | 抛起来再接住，长按会把小云抱进怀里 |
-| 右键选「沿任务栏散步」 | 一路开花。坐下后，两边的花丛还会陪她约 20 秒 |
-| 右键选「绕屏一圈」 | 爬墙或拉着气球上升，滑绳或坐飞艇横穿屏幕，再从另一边下来 |
+| 摸摸星眠的龙角，再戳一下脸颊 | 护住龙角、鼓起脸颊。连点和长按还有别的表情 |
+| 点星眠手边的小云 | 把小云抛起再接住，长按会把它抱进怀里 |
+| 轻点澜汐的鲸尾、琉光的猫耳或豆芽的发圈 | 看看每位伙伴的小动作 |
+| 双击桌宠，或用滚轮滚一下 | 双击会跳起来，滚轮能调整大小 |
+| 右键选「沿任务栏散步」 | 一路开花，坐下后两侧的花丛还会陪她约 20 秒 |
+| 右键选「绕屏一圈」 | 从一侧升到屏幕顶部，横穿屏幕，再从另一边下来 |
 | 下爬时失手了，点点她 | 落地后可能眼泪汪汪，也可能晕头转向。轻点就能安慰她 |
 
-开启「自动绕屏」后，她站在桌面上也会自己出发，绕完回到原位。每趟分三段独立随机选择。爬墙和气球各占一半，滑绳和飞艇也各占一半。开启「偶尔摔落」后，下爬时有 32% 的概率失手。想看指定路线，可以在「更多动作」里直接选。
-
-双击跳跃，滚轮调整大小。右键「查看 8K 立绘」能打开 [5120 × 7680 的角色大图](assets/portrait-8k.png)。
+在「更多动作」里可以指定路线，试试「爬墙滑绳」或「气球飞艇」。澜汐还能「骑鲸巡游」，琉光可以「乘星巡游」。想让她提前回来，右键选「停止绕屏」。
 
 <details>
-<summary>看 16 种互动表情</summary>
+<summary>看看星眠的互动表情</summary>
 
-![站姿、坐姿和斜坐时的互动差分](assets/readme/reactions.png)
+![星眠站立、坐下和斜坐时的互动表情](assets/readme/reactions.png)
 
 </details>
 
-## 调成你喜欢的样子
+## 七个设置页面
 
-右键打开「设置」，也可以在桌宠获得焦点时按 <kbd>Ctrl</kbd> + <kbd>,</kbd>。
+右键桌宠或托盘图标选「设置」。在小站里也可以按 <kbd>Ctrl</kbd> + <kbd>,</kbd>。设置窗口里按 Ctrl + 1 至 Ctrl + 7，可以按下表顺序切换页面。
 
-- **常规**　大小从 60% 到 200%，动画可选 15、30、60、90 或 120 FPS。开机启动可选登录即启、启动文件夹、延迟 15 秒，也可以关闭。
-- **互动**　分别控制视线跟随、偶尔散步、自动绕屏、偶尔摔落和任务栏开花。需要安静时，可以暂停自动动作。
-- **额度**　按需开启 Codex 和 DeepSeek Harness。可以显示在她头顶，也可以只在设置里看。
-- **更新**　启动 30 秒后检查一次 GitHub 正式版，此后每 12 小时检查一次。发现新版会在托盘提醒。点「下载更新」，校验解压完成后双击「安装.cmd」即可保留设置升级。
-- **关于**　查看当前版本、作者主页和项目仓库。
+![白龙娘设置窗口](assets/readme/station-settings.png)
+
+| 页面 | 可以调整的内容 |
+| --- | --- |
+| 常规 | 大小、帧率、置顶、全屏时隐藏和开机启动。支持登录即启、启动文件夹和延迟启动 |
+| 互动 | 视线跟随、偶尔散步、自动绕屏、偶尔摔落、完整显示道具和任务栏开花，也可以暂停自动动作 |
+| 额度 | 按需开启 Codex、DeepSeek Harness 和 Antigravity，选择是否显示在头顶 |
+| 更新 | 手动检查或开启自动检查。点「下载更新」后，桌宠会校验并解压，打开目录后双击「安装.cmd」完成升级 |
+| 关于 | 查看版本、作者主页和项目仓库 |
+| 相框 | 选择桌面相框或四季星轨号，调整时钟、置顶和动效，也能指定下次打开小站时先看哪一页 |
+| 收信 | 试收一封信，分别控制头顶的未读提示和伙伴的表情提醒。关闭提醒仍能收信 |
 
 <details>
-<summary>查看右键菜单和五个设置页面</summary>
+<summary>更新和额度查询什么时候联网？</summary>
 
-<p align="center">
-  <img src="assets/readme/menu.png" width="25%" alt="Windows 原生右键菜单">
-  <img src="assets/readme/settings.png" width="68%" alt="大小、帧率和开机启动设置">
-</p>
+留影、回信册、专注和本机收信都能离线使用。开启「自动检查更新」后，桌宠在启动约 30 秒后检查 GitHub 正式版，以后每 12 小时检查一次。
 
-<p align="center">
-  <img src="assets/readme/play.png" width="48%" alt="互动设置">
-  <img src="assets/readme/usage.png" width="48%" alt="可选的额度与余额显示">
-</p>
+三项额度查询默认关闭。按需开启后，桌宠会检测对应应用是否在运行。可以关闭头顶显示，只在「设置 → 额度」里查看。
 
-<p align="center">
-  <img src="assets/readme/updates.png" width="48%" alt="GitHub 更新检查">
-  <img src="assets/readme/about.png" width="48%" alt="作者和项目主页">
-</p>
+- **Codex** 使用本机已登录的 Codex App Server，显示账户提供的 5 小时和每周剩余额度及重置时间。
+- **DeepSeek Harness** 用环境变量 `DEEPSEEK_API_KEY` 查询官方 API 余额。点「DeepSeek 密钥」打开 Windows 环境变量设置，配置好后点「立即刷新」。
+- **Antigravity** 使用本机已登录的 Google 官方 CLI，显示 AI 积分或账户提供的模型额度。点「立即刷新」可以重新查询。
 
 </details>
 
-<details>
-<summary>额度和余额从哪里来？</summary>
-
-两项默认关闭。开启后，桌宠约每 15 秒查看对应应用是否在运行，运行期间每 3 分钟刷新一次。退出对应应用后，气泡会自动收起。
-
-**Codex** 使用本机已登录的 [Codex App Server](https://developers.openai.com/codex/app-server/) 读取账户提供的 5 小时和每周剩余比例及重置时间。
-
-**DeepSeek Harness** 使用用户环境变量 `DEEPSEEK_API_KEY` 查询 [DeepSeek 官方 API 余额](https://api-docs.deepseek.com/zh-cn/api/get-user-balance/)。点「环境变量」可打开 Windows 设置，配置好后点「立即刷新」。密钥保存在环境变量中。
-
-</details>
+小站只接收本机当前用户、当前会话主动投递的短消息。退出桌宠后，信件、留言、窗口记录、专注次数和未保存的草稿会清空。**静态和动态明信片原图含明文寄语和编辑信息**，分享前请检查。详见[小站的数据说明](docs/云上小站.md#留在本机的内容)。
 
 ## 换成自己的角色
 
-准备一张全身参考图，复制[通用换角提示词](docs/character-prompts.md)，从第一张站姿画到坐姿、攀爬和互动差分。[贴图规格](docs/character-assets.md)列出了 39 张 PNG 的尺寸、分格和动作锚点。替换前可以先用[离线预检脚本](scripts/Test-Character.ps1)找出漏图和空白帧。
+准备一张全身参考图，按[通用换角提示词](docs/character-prompts.md)和[贴图规格](docs/character-assets.md)制作站姿、坐姿、攀爬与互动表情。窗口、托盘和动作时序由 C# 管理，贴图打包、解码与缩放由 Rust 完成。
 
-## 开发与计划
-
-C# 负责 Windows 窗口、托盘和动作时序，Rust 负责贴图打包、解码与缩放。8K 立绘单独存放，桌宠按当前显示尺寸加载动作资源。
-
-[构建与发布](docs/development.md) · [开发计划](docs/roadmap.md) · [问题反馈](https://github.com/Koala-No/ChatGPT-Dragon-Pet/issues)
+[构建与发布](docs/development.md) · [问题反馈](https://github.com/Koala-No/ChatGPT-Dragon-Pet/issues)
 
 ## 作者与致谢
 
-由 [Koa · @Koala-No](https://github.com/Koala-No) 制作。角色造型参考 [Pixiv 作品 148186519 的第 4 张图](https://www.pixiv.net/artworks/148186519)，桌宠设计受到 [bailong-desktop-pet](https://github.com/jingh12312-rgb/bailong-desktop-pet) 启发。
+由 [Koa · @Koala-No](https://github.com/Koala-No) 制作。角色造型参考 [Pixiv 作品 148186519](https://www.pixiv.net/artworks/148186519) 中的四张插画，桌宠互动设计受到 [bailong-desktop-pet](https://github.com/jingh12312-rgb/bailong-desktop-pet) 启发。
 
-项目代码和文档采用 [MIT-FC 1.0](LICENSE)。角色、标识和依赖的来源见[素材与第三方组件](THIRD-PARTY-NOTICES.md)。
+项目代码和文档采用 [MIT-FC 1.0](LICENSE)。角色、标识、插画和依赖的来源及许可见[素材与第三方组件](THIRD-PARTY-NOTICES.md)。

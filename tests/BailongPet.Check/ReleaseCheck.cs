@@ -11,6 +11,49 @@ internal static class ReleaseCheck
 {
     private const string Repo = "Koala-No/ChatGPT-Dragon-Pet";
 
+    // Exercise the real asset, not a small synthetic stand-in. No network or installation.
+    public static void PackedUpdate(string folder)
+    {
+        var version = Version.Parse(typeof(ReleaseMonitor).Assembly.GetName().Version!.ToString(3));
+        string name = $"BailongPet-{version}-win-x64.zip";
+        var zip = new FileInfo(Path.Combine(folder, name));
+        string hash = File.ReadAllText(zip.FullName + ".sha256").Trim().Split(' ')[0];
+        ReleasePackage? Find(long length)
+        {
+            var record = new { name, size = length, digest = "sha256:" + hash };
+            return ReleasePackage.Find(JsonSerializer.SerializeToElement(new { assets = new[] { record } }),
+                "v" + version, version);
+        }
+        if (Find(192L * 1024 * 1024 + 1) != null) throw new InvalidOperationException("Oversized archive accepted.");
+        var package = Find(zip.Length) ?? throw new InvalidDataException("Current ZIP was refused by the updater.");
+        using var client = new HttpClient(new FileAsset(zip));
+        var test = Directory.CreateTempSubdirectory("bailong-release-");
+        try
+        {
+            string expanded = package.SaveAsync(client, () => test.FullName, new Progress<string>(), CancellationToken.None)
+                .GetAwaiter().GetResult();
+            var exe = new FileInfo(Path.Combine(expanded, "app", "BailongPet.exe"));
+            if (System.Diagnostics.FileVersionInfo.GetVersionInfo(exe.FullName).ProductVersion != version.ToString())
+                throw new InvalidOperationException("ZIP and product versions differ.");
+            Console.WriteLine($"Updater verified {zip.Name}, {zip.Length} bytes, SHA-256 and unpacked manifest.");
+        }
+        finally
+        {
+            if (test.Parent!.FullName == Path.TrimEndingDirectorySeparator(Path.GetTempPath()) &&
+                test.Name.StartsWith("bailong-release-", StringComparison.Ordinal)) test.Delete(recursive: true);
+        }
+    }
+
+    private sealed class FileAsset(FileInfo file) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri?.Host != "github.com" || request.RequestUri.Segments[^1] != file.Name)
+                throw new InvalidDataException("Unexpected asset request.");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(file.OpenRead()) });
+        }
+    }
+
     public static void Run()
     {
         var previous = SynchronizationContext.Current;

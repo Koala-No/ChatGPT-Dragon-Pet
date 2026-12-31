@@ -46,6 +46,8 @@ internal static class ClimbCheck
                 var advancing = cycle.Contact(!near, true);
                 var freeToe = ClimbRig.Toe(advancing, !near);
                 float gap = freeToe.Y - toe.Y;
+                if (Math.Abs(gap) > 65 || freeToe.Y > 508)
+                    throw new InvalidOperationException($"Foot extends outside the tucked stance: separation {gap:F1}, toe {freeToe.Y:F1}.");
                 if (previousGap * gap <= 0)
                 {
                     if (toe.X - freeToe.X < 50 || advancing.Roll < 20)

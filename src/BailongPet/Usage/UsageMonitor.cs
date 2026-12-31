@@ -7,31 +7,36 @@ internal sealed class UsageMonitor : IDisposable
 {
     private static readonly UsageReading Off = new("", "已关闭");
     private static readonly UsageReading Checking = new("", "正在检查运行状态…");
-    private readonly Feed codexFeed, deepSeekFeed;
+    private readonly Feed codexFeed, deepSeekFeed, antigravityFeed;
     private readonly TimeProvider clock;
     private System.Windows.Forms.Timer? timer;
     private bool disposed;
 
     public UsageReading Codex => codexFeed.Reading;
     public UsageReading DeepSeek => deepSeekFeed.Reading;
+    public UsageReading Antigravity => antigravityFeed.Reading;
     public event Action? Changed;
 
-    public UsageMonitor() : this(Harnesses.Codex, Harnesses.DeepSeek, TimeProvider.System) { }
+    public UsageMonitor() : this(Harnesses.Track(Harnesses.Codex), Harnesses.Track(Harnesses.DeepSeek),
+        Harnesses.Track(Harnesses.Antigravity), TimeProvider.System) { }
 
     internal UsageMonitor(Func<CancellationToken, Harness?> codex, Func<CancellationToken, Harness?> deepSeek,
-        TimeProvider clock)
+        Func<CancellationToken, Harness?> antigravity, TimeProvider clock)
     {
         this.clock = clock;
         codexFeed = new(this, codex, "等待启动 Codex");
         deepSeekFeed = new(this, deepSeek, "等待启动 DeepSeek Harness");
+        antigravityFeed = new(this, antigravity, "等待启动 Antigravity 或 agy", manual: true);
     }
 
-    public void Configure(bool codex, bool deepSeek)
+    public bool Configure(bool codex, bool deepSeek, bool antigravity)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        bool changed = codexFeed.SetEnabled(codex) | deepSeekFeed.SetEnabled(deepSeek);
-        if (!changed) return;
-        if (!codex && !deepSeek)
+        bool first = codexFeed.SetEnabled(codex);
+        bool second = deepSeekFeed.SetEnabled(deepSeek);
+        bool third = antigravityFeed.SetEnabled(antigravity);
+        if (!first && !second && !third) return false;
+        if (!codex && !deepSeek && !antigravity)
         {
             timer?.Dispose();
             timer = null;
@@ -43,7 +48,10 @@ internal sealed class UsageMonitor : IDisposable
             timer.Start();
         }
         Changed?.Invoke();
-        Poll(false);
+        if (first) codexFeed.Poll(false);
+        if (second) deepSeekFeed.Poll(false);
+        if (third) antigravityFeed.Poll(false);
+        return true;
     }
 
     public void Refresh() => Poll(true);
@@ -52,6 +60,7 @@ internal sealed class UsageMonitor : IDisposable
     {
         codexFeed.Poll(force);
         deepSeekFeed.Poll(force);
+        antigravityFeed.Poll(force);
     }
 
     public void Dispose()
@@ -63,11 +72,13 @@ internal sealed class UsageMonitor : IDisposable
         timer = null;
         codexFeed.SetEnabled(false);
         deepSeekFeed.SetEnabled(false);
+        antigravityFeed.SetEnabled(false);
     }
 
     // All mutable state belongs to the UI thread. A feed keeps its slot until the old
     // provider exits, even if the user switches it off and back on during a request.
-    private sealed class Feed(UsageMonitor owner, Func<CancellationToken, Harness?> find, string waiting)
+    private sealed class Feed(UsageMonitor owner, Func<CancellationToken, Harness?> find, string waiting,
+        bool manual = false)
     {
         private bool enabled;
         private CancellationTokenSource? active;
@@ -98,7 +109,7 @@ internal sealed class UsageMonitor : IDisposable
                 return;
             }
 
-            using var request = new CancellationTokenSource(TimeSpan.FromSeconds(15), owner.clock);
+            using var request = new CancellationTokenSource(TimeSpan.FromSeconds(manual ? 50 : 15), owner.clock);
             active = request;
             try
             {
@@ -128,8 +139,10 @@ internal sealed class UsageMonitor : IDisposable
                 var app = await Task.Run(() => find(token), token);
                 token.ThrowIfCancellationRequested();
                 if (app == null) return Waiting();
+                // Track app exits on the timer. The heavier credits CLI runs once per
+                // app session and again only when the user asks for a fresh reading.
                 if (!force && !refreshRequested && process == app.Id &&
-                    owner.clock.GetElapsedTime(lastRead) < TimeSpan.FromMinutes(3)) return null;
+                    (manual || owner.clock.GetElapsedTime(lastRead) < TimeSpan.FromMinutes(3))) return null;
 
                 process = app.Id;
                 lastRead = owner.clock.GetTimestamp();

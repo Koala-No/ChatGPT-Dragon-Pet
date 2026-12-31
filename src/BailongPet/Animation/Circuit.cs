@@ -1,19 +1,38 @@
 namespace BailongPet;
 
-internal enum Leg { Approach, Walk, Climb, Slip, Catch, Reach, Float, Ride, Boat, Descend, LoseGrip, Fall, Land, Recover, Return }
+internal enum Leg { Approach, Walk, Climb, Slip, Catch, Reach, Float, Ride, Boat, Mount, Descend, LoseGrip, Fall, Land, Recover, Return }
+internal enum Ascent { Climb, Balloon, Mount }
+internal enum Crossing { Zipline, Boat, Whale, Prism }
 internal enum Landing { Safe, Bump, Tears, Dizzy }
-internal readonly record struct Journey(bool Balloon, bool Boat, Landing Outcome)
+internal readonly record struct Journey(Ascent Ascent, Crossing Crossing, Landing Outcome)
 {
-    internal static Journey Choose(Random random, bool mayFall)
+    internal static Crossing? MountFor(Character character) => character switch
     {
-        bool balloon = random.Next(2) == 0;
-        bool boat = random.Next(2) == 0;
-        var outcome = random.NextDouble() < .32 ? (Landing)random.Next(1,4) : Landing.Safe;
-        return new Journey(balloon, boat, mayFall ? outcome : Landing.Safe);
+        Character.Lanxi => Crossing.Whale,
+        Character.Liuguang => Crossing.Prism,
+        Character.Bailong or Character.Douya => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(character))
+    };
+
+    internal static Journey Choose(Random random, bool mayFall, Character character)
+    {
+        var ascent = random.Next(2) == 0 ? Ascent.Balloon : Ascent.Climb;
+        var mount = MountFor(character);
+        var crossing = random.Next(mount.HasValue ? 3 : 2) switch
+        {
+            0 => Crossing.Boat,
+            1 => Crossing.Zipline,
+            _ => mount!.Value
+        };
+        return Plan(ascent, crossing, random, mayFall);
     }
+
+    internal static Journey Plan(Ascent ascent, Crossing crossing, Random random, bool mayFall) =>
+        new(ascent, crossing, mayFall && random.NextDouble() < .32 ? (Landing)random.Next(1,4) : Landing.Safe);
 }
 
-internal readonly record struct TravelFrame(Point Location, Cel Pose, Leg Leg, Point? Knot = null, float Seconds = 0);
+internal readonly record struct TravelFrame(Point Location, Cel Pose, Leg Leg,
+    Point? Knot = null, float Seconds = 0, float Cloud = 0);
 
 // Build a finite path once. Sampling is independent of render rate and menu pauses.
 internal sealed class Circuit
@@ -21,6 +40,9 @@ internal sealed class Circuit
     private readonly record struct Part(Leg Leg, Point From, Point To, Wall Wall, int Start, int Duration);
     private readonly List<Part> parts = [];
     private readonly Size size;
+    private readonly MountFlight mount;
+    private readonly double cableSag;
+    internal int MaxRideDrop { get; }
     public Rectangle Area { get; }
     public bool Taskbar { get; }
     public int Duration { get; private set; }
@@ -60,7 +82,7 @@ internal sealed class Circuit
         }
         void Climb(int y)
         {
-            if (cursor.Y != y) Add(Leg.Climb, start, y, ClimbCycle.Steps(cursor.Y - y, size.Height) * 380, startWall);
+            if (cursor.Y != y) Add(Leg.Climb, start, y, ClimbCycle.Steps(cursor.Y - y, size.Height) * ClimbCycle.UpMs, startWall);
         }
         void SlipAt(double progress)
         {
@@ -72,9 +94,11 @@ internal sealed class Circuit
             Slips++;
         }
 
-        // Only a drag onto an edge joins a lap already in progress.
+        // A manual mount takes off directly. A natural tour boards at the roof.
         bool fromTop = fromDrop && pet.Top <= roof + monitor.Dpi / 4;
-        if (!fromTop)
+        if (trip.Ascent == Ascent.Mount && trip.Crossing is not (Crossing.Whale or Crossing.Prism))
+            throw new ArgumentException("骑乘起飞需要专属坐骑。", nameof(trip));
+        if (!fromTop && trip.Ascent != Ascent.Mount)
         {
             if (fromDrop && Math.Abs(cursor.X - start) <= monitor.Dpi / 3 && floor - cursor.Y > monitor.Dpi / 4)
             {
@@ -82,10 +106,11 @@ internal sealed class Circuit
             }
             else
             {
-                if (cursor.Y != floor) Add(Leg.Approach, home, floor, Time(floor - cursor.Y, 700, 260, 960), startWall);
+                if (cursor.Y != floor) Add(Leg.Approach, home, floor, Time(floor - cursor.Y, 390, 320, 2150) + 260, startWall);
                 Walk(start);
             }
-            if (trip.Balloon && cursor.Y > roof)
+            // A side drop already has a handhold. Only wait for a balloon on solid ground.
+            if (trip.Ascent == Ascent.Balloon && cursor.Y == floor && floor > roof)
             {
                 Add(Leg.Reach, start, cursor.Y, 1850, startWall);
                 Add(Leg.Float, start, roof, Time(cursor.Y-roof, 173, 1600, 6900), startWall);
@@ -100,18 +125,31 @@ internal sealed class Circuit
                 Climb(roof);
             }
         }
-        if (trip.Boat)
-            Add(Leg.Boat, end, roof, Time(end-cursor.X, 308, 1850, 8400), opposite);
-        else
+        switch (trip.Crossing)
         {
-            int crossing = Time(right - left, 487, 1700, 5500);
-            Add(Leg.Ride, end, roof, fromTop ? Time(end - home, 487, 900, crossing) : crossing, opposite);
-            Add(Leg.Ride, start, roof, crossing, startWall);
-            Add(Leg.Ride, end, roof, crossing, opposite);
+            case Crossing.Zipline:
+                cableSag = Math.Min(size.Height * .081, floor - roof);
+                MaxRideDrop = Math.Max(cursor.Y - roof, (int)Math.Ceiling(cableSag));
+                int crossing = Time(right - left, 487, 1700, 5500);
+                Add(Leg.Ride, end, roof, fromTop ? Time(end - home, 487, 900, crossing) : crossing, opposite);
+                Add(Leg.Ride, start, roof, crossing, startWall);
+                Add(Leg.Ride, end, roof, crossing, opposite);
+                break;
+            case Crossing.Boat:
+                Add(Leg.Boat, end, roof, Time(end-cursor.X, 308, 1850, 8400), opposite);
+                break;
+            case Crossing.Whale or Crossing.Prism:
+                int lift = cursor.Y > roof ? Time(cursor.Y - roof, 345, 600, 3300) : 0;
+                int speed = trip.Crossing == Crossing.Whale ? 280 : 365;
+                mount = new MountFlight(trip.Crossing, lift, Time(end - cursor.X, speed, 1920, 8400));
+                Add(Leg.Mount, end, roof, mount.Duration, opposite);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(trip));
         }
         outcome = floor - roof >= monitor.Dpi ? trip.Outcome : Landing.Safe;
         int release = outcome == Landing.Safe ? floor : roof + (int)((floor-roof) * (.28 + random.NextDouble()*.34));
-        Add(Leg.Descend, end, release, ClimbCycle.Steps(roof - release, size.Height) * 318, opposite);
+        Add(Leg.Descend, end, release, ClimbCycle.Steps(roof - release, size.Height) * ClimbCycle.DownMs, opposite);
         if (outcome == Landing.Safe) Add(Leg.Land, end, floor, 430, opposite);
         else
         {
@@ -123,16 +161,61 @@ internal sealed class Circuit
         }
         Walk(home);
         if (!fromDrop && cursor.Y != pet.Top)
-            Add(Leg.Return, home, pet.Top, Time(floor - pet.Top, 700, 260, 960), startWall);
+            Add(Leg.Return, home, pet.Top, Time(floor - pet.Top, 345, 410, 2550) + 360, startWall);
     }
 
-    public TravelFrame At(int time)
+    private static double Ease(double progress) => (1 - Math.Cos(Math.PI * progress)) / 2;
+
+    private readonly record struct MountFlight(Crossing Kind, int Lift, int Across)
+    {
+        private const int FrameMs = 80, Frames = 12;
+        // Blend ascent and forward travel while keeping the fin/flare cycle continuous.
+        private int Turn => Lift - Math.Min(Lift, Across) / 4;
+        internal int Duration => Turn + Across;
+
+        internal TravelFrame At(Part part, int elapsed, int height, int floor)
+        {
+            double rise = elapsed >= Lift ? 1 : Ease((double)elapsed / Lift);
+            double progress = Math.Max(0, elapsed - Turn) / (double)Across;
+            int x = part.From.X + (int)Math.Round((part.To.X - part.From.X) * Ease(progress));
+            double y = part.From.Y + (part.To.Y - part.From.Y) * rise;
+            // The whale follows its tail beat. The prism floats on a shallower arc.
+            double bob = Kind == Crossing.Whale
+                ? .055 - .04 * Math.Cos(Math.Tau * elapsed / (FrameMs * Frames))
+                : .025 + .012 * Math.Sin(2 * Math.Tau * progress);
+            double envelope = Math.Sin(Math.PI * progress);
+            int top = Math.Min(floor, (int)Math.Round(y + height * bob * envelope * envelope));
+            return new(new Point(x, top), Cel.Mount(part.Wall, elapsed / FrameMs % Frames), part.Leg);
+        }
+    }
+
+    private static TravelFrame OnCloud(Part part, int elapsed)
+    {
+        static float Smooth(float t)
+        {
+            t = Math.Clamp(t, 0, 1);
+            return t * t * (3 - 2 * t);
+        }
+        bool rise = part.Leg == Leg.Return;
+        int travel = part.Duration - (rise ? 360 : 260);
+        // The puff grows against the floor before it bears her weight. In the
+        // other direction it only disperses once her shoes have touched down.
+        float cloud = Smooth(rise ? elapsed / 360f : (part.Duration - elapsed) / 260f);
+        float move = Smooth((elapsed - (rise ? 360 : 0)) / (float)travel);
+        int y = part.From.Y + (int)MathF.Round((part.To.Y - part.From.Y) * move);
+        var pose = move is > .09f and < .82f ? Cel.Look(rise ? 0 : 8) : Cel.Neutral;
+        return new(new Point(part.From.X,y), pose with { Grounding = 1 - cloud }, part.Leg, Cloud: cloud);
+    }
+
+    public TravelFrame At(int time, bool compact = false)
     {
         if (time < 0 || time >= Duration) throw new ArgumentOutOfRangeException(nameof(time));
         int index = 0;
         while (time >= parts[index].Start + parts[index].Duration) index++;
         var part = parts[index];
         int elapsed = time - part.Start;
+        if (part.Leg == Leg.Mount) return mount.At(part, elapsed, size.Height, Area.Bottom - size.Height);
+        if (part.Leg is Leg.Approach or Leg.Return) return OnCloud(part, elapsed);
         double progress = (double)elapsed / part.Duration;
         if (part.Leg is Leg.Climb or Leg.Descend)
         {
@@ -141,9 +224,8 @@ internal sealed class Circuit
         }
         double t = part.Leg switch
         {
-            Leg.Approach or Leg.Slip or Leg.Fall => progress * progress,
-            Leg.Return => 1 - (1 - progress) * (1 - progress),
-            Leg.Ride or Leg.Boat or Leg.Float or Leg.Reach => (1 - Math.Cos(Math.PI * progress)) / 2,
+            Leg.Slip or Leg.Fall => progress * progress,
+            Leg.Ride or Leg.Boat or Leg.Float or Leg.Reach => Ease(progress),
             _ => progress
         };
         int x = part.From.X + (int)Math.Round((part.To.X - part.From.X) * t);
@@ -162,7 +244,7 @@ internal sealed class Circuit
             var grip = Layer.AirGrip(new Rectangle(x,y,size.Width,size.Height), part.Wall);
             if (waiting)
             {
-                int span = Math.Min(range, (int)(Area.Width * .64));
+                int span = Math.Min(range, (int)((compact ? size.Width : Area.Width) * .64));
                 grip.Offset(inward * (int)Math.Round((1-t)*span),
                     (int)Math.Round(-size.Height * ((1-t)*.28 + .065 * Math.Sin(progress * Math.PI * 4))));
             }
@@ -174,7 +256,7 @@ internal sealed class Circuit
         {
             double bob = .5 - .5 * Math.Cos(progress * Math.PI * 8);
             y += Math.Min(Area.Height - size.Height, (int)Math.Round(bob * size.Height * .045));
-            return new(new Point(x,y),Cel.Boat(part.Wall,elapsed/37%12),part.Leg);
+            return new(new Point(x,y),Cel.Boat(part.Wall,elapsed/37%12,compact),part.Leg);
         }
         if (part.Leg == Leg.LoseGrip)
         {
@@ -202,8 +284,12 @@ internal sealed class Circuit
         {
             int travel = Area.Width - size.Width;
             double u = travel == 0 ? 0 : (double)(x - Area.Left) / travel;
-            double sag = Math.Min(size.Height * .081, Area.Height-size.Height);
-            y += (int)Math.Round(sag * 4 * u * (1 - u));
+            // A top-edge drop starts exactly where the user let go. Ease onto
+            // the cable instead of adding the full sag to that starting height.
+            double drop = cableSag * 4 * u * (1 - u);
+            if (index == 0 && elapsed < 260)
+                drop = double.Lerp(part.From.Y - Area.Top, drop, Ease(elapsed / 260d));
+            y = Area.Top + (int)Math.Round(drop);
         }
         if (part.Leg is Leg.Slip or Leg.Catch)
         {
@@ -215,8 +301,6 @@ internal sealed class Circuit
         }
         Cel pose = part.Leg switch
         {
-            Leg.Approach => new((int)Act.Jump, progress < .75 ? 2 : 3),
-            Leg.Return => new((int)Act.Jump, progress < .25 ? 1 : 2),
             Leg.Walk => Cel.Walk(part.Wall, elapsed / 148 % 4),
             Leg.Ride => Cel.Ride(part.Wall, elapsed % 1270 is >= 720 and < 1060),
             Leg.Land when outcome != Landing.Safe => Cel.Landing(part.Wall,0),

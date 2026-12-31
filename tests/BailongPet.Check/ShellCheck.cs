@@ -68,11 +68,12 @@ internal static class ShellCheck
         using var quit = new EventWaitHandle(false, EventResetMode.AutoReset);
         using var configure = new EventWaitHandle(false, EventResetMode.AutoReset);
         using var tour = new EventWaitHandle(false, EventResetMode.AutoReset);
+        using var skins = new EventWaitHandle(false, EventResetMode.AutoReset);
         var screen = Screen.PrimaryScreen!;
         var area = screen.WorkingArea;
         int x = area.Right - area.Width / 4;
         new Preferences { Percent = 200, Quiet = false, Wander = true, AutoUpdate = false, Feet = new Point(x, area.Bottom - 120) }.Save(path);
-        using (var pet = new Companion(recall, quit, configure, tour, path))
+        using (var pet = new Companion(recall, quit, configure, tour, skins, path))
         {
             pet.Show();
             Application.DoEvents();
@@ -97,7 +98,7 @@ internal static class ShellCheck
             Popup(pet,folder);
             pet.OpenSettings();
             var settings = Application.OpenForms.OfType<SettingsWindow>().Single();
-            Expect(!pet.TopMost, "opening settings lowers the pet before activation");
+            Expect(!LayerPosition.IsPinned(pet), "opening settings lowers the pet before activation");
             // Keep unrelated desktop windows outside the exported sample.
             settings.TopMost = true;
             using(var shown=new System.Windows.Forms.Timer { Interval=300 })
@@ -150,11 +151,11 @@ internal static class ShellCheck
             Expect(Application.OpenForms.OfType<SettingsWindow>().Single() == settings &&
                 settings.WindowState == FormWindowState.Normal, "opening settings again restores the same window");
             settings.Close();
-            Expect(settings.IsDisposed && pet.Visible && pet.TopMost && hem.Visible &&
+            Expect(settings.IsDisposed && pet.Visible && LayerPosition.IsPinned(pet) && hem.Visible &&
                 !Application.OpenForms.OfType<Form>().Any(f => f.Visible && f.ShowInTaskbar), "closing settings leaves only tool windows");
             pet.Close();
         }
-        using var restored = new Companion(recall, quit, configure, tour, path);
+        using var restored = new Companion(recall, quit, configure, tour, skins, path);
         restored.Show();
         Application.DoEvents();
         Expect(restored.OwnedForms.OfType<Hem>().Single().Visible && restored.Bottom == area.Bottom,

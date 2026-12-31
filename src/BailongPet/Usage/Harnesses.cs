@@ -6,7 +6,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace BailongPet;
 
-internal sealed record Harness(int Id, Func<CancellationToken, Task<UsageReading>> Read);
+internal sealed record Harness(int Id, string Image, Func<CancellationToken, Task<UsageReading>> Read);
 
 internal static class Harnesses
 {
@@ -14,10 +14,30 @@ internal static class Harnesses
     private static readonly string ProgramFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
     private static readonly string WindowsApps = Path.Combine(ProgramFiles, "WindowsApps") + '\\';
 
+    // Recheck one known process before enumerating a whole Electron process group.
+    // This also keeps a new renderer from triggering another credits query.
+    internal static Func<CancellationToken, Harness?> Track(Func<CancellationToken, Harness?> discover)
+    {
+        Harness? current = null;
+        return token =>
+        {
+            token.ThrowIfCancellationRequested();
+            if (current != null && current.Image.Equals(ImagePath(current.Id), IgnoreCase)) return current;
+            return current = discover(token);
+        };
+    }
+
     internal static Harness? DeepSeek(CancellationToken cancel)
     {
         foreach (var app in Running(cancel, "DeepSeek Harness", "dsh"))
-            return new(app.Id, DeepSeekBalance.ReadAsync);
+            return new(app.Id, app.Path, DeepSeekBalance.ReadAsync);
+        return null;
+    }
+
+    internal static Harness? Antigravity(CancellationToken cancel)
+    {
+        foreach (var app in Running(cancel, "Antigravity", "Antigravity IDE", "agy"))
+            return new(app.Id, app.Path, AntigravityQuota.ReadAsync);
         return null;
     }
 
@@ -27,9 +47,9 @@ internal static class Harnesses
         foreach (var app in Running(cancel, "ChatGPT", "codex"))
         {
             if (StoreExecutable(app.Path) is { } executable)
-                return new(app.Id, token => CodexQuota.ReadAsync(executable, token));
+                return new(app.Id, app.Path, token => CodexQuota.ReadAsync(executable, token));
             if (cli == null && IsCliInstallation(app.Path))
-                cli = new(app.Id, token => ReadCliAsync(app.Path, token));
+                cli = new(app.Id, app.Path, token => ReadCliAsync(app.Path, token));
         }
         return cli;
     }
@@ -129,7 +149,7 @@ internal static class Harnesses
         // Hold the verified file open without write/delete sharing through process launch.
         using var file = File.OpenHandle(image, FileMode.Open, FileAccess.Read, FileShare.Read);
         var executable = FinalPath(file);
-        if (!IsCliInstallation(executable) || !OpenAiSignature.Verify(executable, file))
+        if (!IsCliInstallation(executable) || !PublisherSignature.Verify(executable, file, "OpenAI OpCo, LLC"))
             return new("", "请使用 OpenAI 官方签名的 Codex CLI");
         cancel.ThrowIfCancellationRequested();
         return await CodexQuota.ReadAsync(executable, cancel).ConfigureAwait(false);
@@ -137,7 +157,7 @@ internal static class Harnesses
 
     // The official installer uses a "current" junction. Resolve it before checking the
     // actual release path and launch the same resolved name that Authenticode verified.
-    private static unsafe string FinalPath(SafeFileHandle handle)
+    internal static unsafe string FinalPath(SafeFileHandle handle)
     {
         const int Capacity = 32768;
         char* path = stackalloc char[Capacity];
@@ -159,7 +179,7 @@ internal static class Harnesses
     private static extern unsafe uint GetFinalPathNameByHandleW(SafeFileHandle handle, char* path, uint size, int flags);
 }
 
-internal static unsafe class OpenAiSignature
+internal static unsafe class PublisherSignature
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct TrustFile
@@ -189,7 +209,7 @@ internal static unsafe class OpenAiSignature
         public nint Certificate;
     }
 
-    public static bool Verify(string path, SafeFileHandle handle)
+    public static bool Verify(string path, SafeFileHandle handle, string publisher)
     {
         const uint NoUi = 2, FileChoice = 1, VerifyAction = 1, CloseAction = 2, CacheOnly = 0x1000;
         var policy = new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
@@ -212,7 +232,7 @@ internal static unsafe class OpenAiSignature
                 var leaf = WTHelperGetProvCertFromChain(signer, 0);
                 if (leaf == null || leaf->Certificate == 0) return false;
                 using var certificate = new X509Certificate2(leaf->Certificate);
-                return certificate.GetNameInfo(X509NameType.SimpleName, false) == "OpenAI OpCo, LLC";
+                return certificate.GetNameInfo(X509NameType.SimpleName, false) == publisher;
             }
             finally
             {
